@@ -94,12 +94,20 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
   `decision.messages`, pressure/occupancy aligned with the Context panel, `snapshotEvents`
   instead of the deprecated `eventAt`, subagent and interrupted-step filtering, neutral
   model-facing wording, and per-language settings copy that says changes apply immediately.
+- **Live check (2026-12-21)**: installed into the desktop profile from a local `link:`
+  through the plugin manager. The bundle applied (`application: applied`, enabled), and a
+  real `context_gauge` call returned `healthy`, `45.5%` pressure, `99%` session cache hit,
+  and `417, 262` recent outputs vs a `1905` baseline. The host log reported
+  `Plugin enable dsh-context: applied` and completed projection backfill for 279 sessions.
+  UI rendering, mode switching, and event-mode triggers still need a real-session check.
+  The renderer log had repeated React #185 subscriber errors since long before this
+  install, so they are not specific to this fork.
 - **Tests**: `tests/shared/gauge.spec.ts`, `tests/host/agentSignal.spec.ts`, plus updates
   to config, settings, and context panel specs. Compatibility notes for these additions
   are in `docs/compatibility.md`.
 - **Not included yet**: checkpoint protocol (`MEMORY.md` / `HANDOFF.md`), RAGFlow adapter,
-  a UI action to record a checkpoint, configurable thresholds, and desktop-profile
-  installation / live-session verification.
+  a UI action to record a checkpoint, configurable thresholds, and live UI rendering /
+  mode-switching / event-trigger confirmation.
 
 ## Local verification notes (2026-12-21)
 
