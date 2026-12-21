@@ -307,6 +307,20 @@ function PreferenceRows(props: { t: Translate; state: SettingsState; set?: Setti
           onCommit={text => { set?.('promptSuffix', text) }}
         />
       </Group>
+      <Group title={t('settings.group.agent')}>
+        <p className="lc-settings-note">{t('settings.agentSignalHint')}</p>
+        <PrefRow
+          label={t('settings.agentSignal')}
+          value={state.agentSignal}
+          disabled={disabled}
+          options={[
+            { id: 'off', label: t('settings.agentSignal.off') },
+            { id: 'tool-only', label: t('settings.agentSignal.toolOnly') },
+            { id: 'event-opt-in', label: t('settings.agentSignal.eventOptIn') },
+          ]}
+          onPick={id => { set?.('agentSignal', id) }}
+        />
+      </Group>
     </>
   )
 }

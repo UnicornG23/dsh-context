@@ -840,6 +840,7 @@ describe('Config validator (cordis Standard Schema face)', () => {
       balanceSource: 'account',
       promptPrefix: '',
       promptSuffix: '',
+      agentSignal: 'tool-only',
     })
     assert.deepEqual(resolveBounds(undefined), DEFAULT_BOUNDS)
     assert.deepEqual(resolveBounds({}), DEFAULT_BOUNDS)
@@ -866,14 +867,14 @@ describe('Config validator (cordis Standard Schema face)', () => {
 describe('preference fields (the Config-form generation surface)', () => {
   test('every preference is volatile-marked; the bounds are not', () => {
     const dict = Config.dict ?? {}
-    for (const pref of ['defaultPlacement', 'defaultGranularity', 'defaultTimelineMode', 'defaultTimelineMetric', 'defaultDeltaBase', 'defaultToolSort', 'defaultFileSort', 'insightsEntry', 'overviewAutoSteps', 'defaultOverviewRange', 'fleetTab', 'sessionPanelCard', 'balanceSource', 'promptPrefix', 'promptSuffix'])
+    for (const pref of ['defaultPlacement', 'defaultGranularity', 'defaultTimelineMode', 'defaultTimelineMetric', 'defaultDeltaBase', 'defaultToolSort', 'defaultFileSort', 'insightsEntry', 'overviewAutoSteps', 'defaultOverviewRange', 'fleetTab', 'sessionPanelCard', 'balanceSource', 'promptPrefix', 'promptSuffix', 'agentSignal'])
       assert.equal((dict[pref] as z['dict'] extends undefined ? never : { meta?: { volatile?: boolean } }).meta?.volatile, true, pref)
     for (const bound of ['maxRequestSteps', 'maxKeptTurns', 'maxEvents', 'maxNodes', 'maxArchiveNodes', 'maxFileOps'])
       assert.notEqual((dict[bound] as { meta?: { volatile?: boolean } }).meta?.volatile, true, bound)
   })
 
   test('preferences resolve to defaults, stale values degrade, and stored values survive', () => {
-    const resolved = Config({ defaultGranularity: 'bogus', defaultTimelineMetric: 'speed', overviewAutoSteps: '50', defaultOverviewRange: 'bogus', sessionPanelCard: 'visible', balanceSource: 'bogus', promptPrefix: 7, promptSuffix: {} } as unknown as Config)
+    const resolved = Config({ defaultGranularity: 'bogus', defaultTimelineMetric: 'speed', overviewAutoSteps: '50', defaultOverviewRange: 'bogus', sessionPanelCard: 'visible', balanceSource: 'bogus', promptPrefix: 7, promptSuffix: {}, agentSignal: 'bogus' } as unknown as Config)
     assert.equal(deref(resolved.defaultGranularity), 'step')
     assert.equal(deref(resolved.defaultTimelineMetric), 'duration', 'an unknown metric degrades to the duration default')
     assert.equal(deref(resolved.overviewAutoSteps), '100')
@@ -882,10 +883,11 @@ describe('preference fields (the Config-form generation surface)', () => {
     assert.equal(deref(resolved.balanceSource), 'account', 'an unknown source degrades to the account arm')
     assert.equal(deref(resolved.promptPrefix), '', 'a non-string prompt value degrades to the empty default')
     assert.equal(deref(resolved.promptSuffix), '')
-    const stored = Config({ defaultPlacement: 'hide', defaultTimelineMetric: 'tps', defaultFileSort: 'count', insightsEntry: 'hide', overviewAutoSteps: 'off', defaultOverviewRange: '7d', fleetTab: 'hide', sessionPanelCard: 'hide', balanceSource: 'api', promptPrefix: 'Be terse.', promptSuffix: 'Sign as Atlas.' }) as unknown as Record<string, unknown>
+    assert.equal(deref(resolved.agentSignal), 'tool-only', 'an unknown signal arm degrades to tool-only')
+    const stored = Config({ defaultPlacement: 'hide', defaultTimelineMetric: 'tps', defaultFileSort: 'count', insightsEntry: 'hide', overviewAutoSteps: 'off', defaultOverviewRange: '7d', fleetTab: 'hide', sessionPanelCard: 'hide', balanceSource: 'api', promptPrefix: 'Be terse.', promptSuffix: 'Sign as Atlas.', agentSignal: 'event-opt-in' }) as unknown as Record<string, unknown>
     assert.deepEqual(
-      ['defaultPlacement', 'defaultTimelineMetric', 'defaultFileSort', 'insightsEntry', 'overviewAutoSteps', 'defaultOverviewRange', 'fleetTab', 'sessionPanelCard', 'balanceSource', 'promptPrefix', 'promptSuffix'].map(key => deref(stored[key])),
-      ['hide', 'tps', 'count', 'hide', 'off', '7d', 'hide', 'hide', 'api', 'Be terse.', 'Sign as Atlas.'],
+      ['defaultPlacement', 'defaultTimelineMetric', 'defaultFileSort', 'insightsEntry', 'overviewAutoSteps', 'defaultOverviewRange', 'fleetTab', 'sessionPanelCard', 'balanceSource', 'promptPrefix', 'promptSuffix', 'agentSignal'].map(key => deref(stored[key])),
+      ['hide', 'tps', 'count', 'hide', 'off', '7d', 'hide', 'hide', 'api', 'Be terse.', 'Sign as Atlas.', 'event-opt-in'],
     )
   })
 })

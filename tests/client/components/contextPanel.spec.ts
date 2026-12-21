@@ -9,6 +9,7 @@ import { makeKit, click, domRect, flush, focus, hover, mount, query, queryAll, t
 import { TestClientCtx, asClientCtx } from '../helpers/harness'
 import { FakeSessions } from '../helpers/agentGraphFixtures'
 import { takeContextFocus, takeContextFocusRequest, takeContextViewRequest } from '../../../src/client/viewFocus'
+import { DICT_EN } from '../../../src/client/i18nEn'
 import { placePanelTip } from '../../../src/client/components/tip'
 import type { ContextTimeline, RequestRecord } from '../../../src/shared/types'
 
@@ -932,6 +933,28 @@ describe('ContextSection', () => {
     assert.match(css, /\.lc-psec-folded \.lc-psec-fold svg\s*\{\s*transform:\s*rotate\(180deg\);/, 'the arrow turns over as the row folds')
     assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.lc-psec-collapsible/, 'reduced motion drops the row transition')
     assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.lc-psec-foot-fold/, 'reduced motion drops the stats row transition')
+  })
+
+  test('shows the health light for high pressure and shrinking output, and hides it when data is unknown', async () => {
+    const rows = [request(1, { output: 200 }), request(3, { output: 200 }), request(5, { output: 180 }), request(7, { output: 190 })]
+    const shrinking = [...rows.slice(0, 2), request(5, { output: 40 }), request(7, { output: 45 })]
+    const base = head()
+    const watch = { ...base, contextWindow: 1000, current: { ...base.current, total: 700 }, requests: rows, last: { seq: 7, total: 700 } }
+    const empty = { ...base, contextWindow: undefined, current: { system: 0, tools: 0, user: 0, inject: 0, skill: 0, assistant: 0, tool: 0, total: 0 }, last: { seq: 1, total: 0 } }
+    const Section = section()
+    const m = await mount(h(Section, { sessionId: 's1', useProjection: projectionsOf(watch) }))
+    await flush()
+    assertElementAttribute(m.container, '.lc-psec-health', 'data-lc-health', 'watch')
+    assertElementText(m.container, '.lc-psec-health-label', DICT_EN['health.watch'])
+    assertElementText(m.container, '.lc-psec-health-hint', DICT_EN['health.checkpoint'])
+    await m.update(h(Section, { sessionId: 's1', useProjection: projectionsOf({ ...watch, requests: shrinking }) }))
+    await flush()
+    assertElementAttribute(m.container, '.lc-psec-health', 'data-lc-health', 'handoff')
+    assertElementText(m.container, '.lc-psec-health-label', DICT_EN['health.handoff'])
+    await m.update(h(Section, { sessionId: 's1', useProjection: projectionsOf(empty) }))
+    await flush()
+    assertElementMissing(m.container, '.lc-psec-health')
+    await m.unmount()
   })
 
   test('the stats row keeps its separators at every width and anchors the fold arrow outside the flow', () => {

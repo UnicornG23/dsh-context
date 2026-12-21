@@ -19,7 +19,7 @@ function hookFor(state: SettingsState) {
 }
 
 function stateOf(partial: Partial<SettingsState> = {}): SettingsState {
-  return { status: 'ready', placement: 'all', granularity: 'step', mode: 'total', metric: 'duration', deltaBase: 'step', toolSort: 'count', fileSort: 'count', insightsEntry: 'show', overviewAutoSteps: '100', overviewRange: '30d', fleetTab: 'show', sessionPanelCard: 'show', balanceSource: 'account', promptPrefix: '', promptSuffix: '', writable: true, ...partial }
+  return { status: 'ready', placement: 'all', granularity: 'step', mode: 'total', metric: 'duration', deltaBase: 'step', toolSort: 'count', fileSort: 'count', insightsEntry: 'show', overviewAutoSteps: '100', overviewRange: '30d', fleetTab: 'show', sessionPanelCard: 'show', balanceSource: 'account', promptPrefix: '', promptSuffix: '', agentSignal: 'tool-only', writable: true, ...partial }
 }
 
 function menuItems(): HTMLElement[] {
@@ -59,19 +59,20 @@ describe('PluginConfigCard (the Plugins-page seat)', () => {
     await m.unmount()
   })
 
-  test('renders the thirteen selects and the two prompt text rows across three titled groups — no card chrome', async () => {
+  test('renders the fourteen selects and the two prompt text rows across four titled groups — no card chrome', async () => {
     const m = await mount(h(PluginConfigCard, { useContextSettings: hookFor(stateOf({ status: 'loading', writable: false })) }))
     assertElementExists(m.container, '.lc-settings-prefs')
     const groups = queryAll(m.container, '.lc-settings-group')
-    assert.equal(groups.length, 3)
-    assert.deepEqual(groups.map(g => g.getAttribute('aria-label')), [DICT_EN['settings.group.entry'], DICT_EN['settings.group.view'], DICT_EN['settings.group.prompt']])
+    assert.equal(groups.length, 4)
+    assert.deepEqual(groups.map(g => g.getAttribute('aria-label')), [DICT_EN['settings.group.entry'], DICT_EN['settings.group.view'], DICT_EN['settings.group.prompt'], DICT_EN['settings.group.agent']])
     const selects = queryAll<HTMLButtonElement>(m.container, '.lc-settings-select')
-    assert.equal(selects.length, 13)
+    assert.equal(selects.length, 14)
     assert.ok(selects.every(s => s.disabled), 'loading is not ready: the rows are disabled')
     const textareas = queryAll<HTMLTextAreaElement>(m.container, '.lc-settings-textarea')
     assert.equal(textareas.length, 2)
     assert.ok(textareas.every(t => t.disabled), 'loading is not ready: the text rows are disabled')
     assert.ok(text(groups[2]).includes(DICT_EN['settings.promptHint']), 'the prompt hint lives inside the prompt group')
+    assert.ok(text(groups[3]).includes(DICT_EN['settings.agentSignalHint']), 'the signal hint lives inside the signal group')
     assertElementMissing(m.container, '[role="status"]', 'no read-only notice while loading')
     await m.unmount()
   })
@@ -191,6 +192,14 @@ describe('PluginConfigCard (the Plugins-page seat)', () => {
     assert.deepEqual(balanceItems.map(i => text(i)), [DICT_EN['balance.account'], DICT_EN['balance.api']])
     await click(balanceItems[1])
     commit('balanceSource', 'api')
+
+    assert.ok(text(m.container).includes(DICT_EN['settings.agentSignal']))
+    assert.ok(text(selects[13]).includes(DICT_EN['settings.agentSignal.toolOnly']))
+    await click(selects[13])
+    const signalItems = menuItems()
+    assert.deepEqual(signalItems.map(i => text(i)), [DICT_EN['settings.agentSignal.off'], DICT_EN['settings.agentSignal.toolOnly'], DICT_EN['settings.agentSignal.eventOptIn']])
+    await click(signalItems[2])
+    commit('agentSignal', 'event-opt-in')
 
     await click(selects[4])
     const rangeItems = menuItems()

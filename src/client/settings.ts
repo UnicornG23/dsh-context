@@ -1,6 +1,6 @@
-import type { BalanceSource, DefaultDeltaBase, DefaultFileSort, DefaultGranularity, DefaultOverviewRange, DefaultPlacement, DefaultTimelineMetric, DefaultToolSort, DefaultTimelineMode, FleetTab, InsightsEntry, OverviewAutoSteps, SessionPanelCard, SettingsField } from '../shared/types'
+import type { AgentSignalMode, BalanceSource, DefaultDeltaBase, DefaultFileSort, DefaultGranularity, DefaultOverviewRange, DefaultPlacement, DefaultTimelineMetric, DefaultToolSort, DefaultTimelineMode, FleetTab, InsightsEntry, OverviewAutoSteps, SessionPanelCard, SettingsField } from '../shared/types'
 
-export type { DefaultDeltaBase, DefaultFileSort, DefaultToolSort, SettingsField } from '../shared/types'
+export type { AgentSignalMode, DefaultDeltaBase, DefaultFileSort, DefaultToolSort, SettingsField } from '../shared/types'
 
 export function overviewThresholdOf(value: OverviewAutoSteps): number | null {
   return value === 'off' ? null : Number(value)
@@ -34,6 +34,7 @@ export interface SettingsState {
   balanceSource: BalanceSource
   promptPrefix: string
   promptSuffix: string
+  agentSignal: AgentSignalMode
   writable: boolean
 }
 
@@ -52,6 +53,7 @@ export interface ContextSettings {
   fleetTab(): FleetTab
   sessionPanelCard(): SessionPanelCard
   balanceSource(): BalanceSource
+  agentSignal(): AgentSignalMode
   attach(scope: SettingsScopeLike): () => void
   set(field: SettingsField, value: string): void
 }
@@ -72,6 +74,7 @@ type Prefs = {
   balanceSource?: BalanceSource
   promptPrefix?: string
   promptSuffix?: string
+  agentSignal?: AgentSignalMode
 }
 
 type GatePrefs = Pick<Prefs, 'placement' | 'insightsEntry' | 'fleetTab' | 'sessionPanelCard'>
@@ -95,11 +98,12 @@ function prefsOf(value: unknown): Prefs {
     ...v.balanceSource === 'account' || v.balanceSource === 'api' ? { balanceSource: v.balanceSource } : {},
     ...typeof v.promptPrefix === 'string' ? { promptPrefix: v.promptPrefix } : {},
     ...typeof v.promptSuffix === 'string' ? { promptSuffix: v.promptSuffix } : {},
+    ...v.agentSignal === 'off' || v.agentSignal === 'tool-only' || v.agentSignal === 'event-opt-in' ? { agentSignal: v.agentSignal } : {},
   }
 }
 
 export function createContextSettings(): ContextSettings {
-  let state: SettingsState = { status: 'loading', placement: 'all', granularity: 'step', mode: 'total', metric: 'duration', deltaBase: 'step', toolSort: 'count', fileSort: 'lines', insightsEntry: 'show', overviewAutoSteps: '100', overviewRange: '30d', fleetTab: 'show', sessionPanelCard: 'show', balanceSource: 'account', promptPrefix: '', promptSuffix: '', writable: false }
+  let state: SettingsState = { status: 'loading', placement: 'all', granularity: 'step', mode: 'total', metric: 'duration', deltaBase: 'step', toolSort: 'count', fileSort: 'lines', insightsEntry: 'show', overviewAutoSteps: '100', overviewRange: '30d', fleetTab: 'show', sessionPanelCard: 'show', balanceSource: 'account', promptPrefix: '', promptSuffix: '', agentSignal: 'tool-only', writable: false }
   let scope: SettingsScopeLike | undefined
   const listeners = new Set<() => void>()
   const unchanged = (a: SettingsState, b: SettingsState): boolean =>
@@ -134,6 +138,7 @@ export function createContextSettings(): ContextSettings {
       balanceSource: prefs.balanceSource ?? state.balanceSource,
       promptPrefix: prefs.promptPrefix ?? (raw?.promptPrefix === undefined ? state.promptPrefix : ''),
       promptSuffix: prefs.promptSuffix ?? (raw?.promptSuffix === undefined ? state.promptSuffix : ''),
+      agentSignal: prefs.agentSignal ?? (raw?.agentSignal === undefined ? state.agentSignal : 'tool-only'),
       writable: snap.writable,
     })
     return {
@@ -164,6 +169,7 @@ export function createContextSettings(): ContextSettings {
     fleetTab: () => state.fleetTab,
     sessionPanelCard: () => state.sessionPanelCard,
     balanceSource: () => state.balanceSource,
+    agentSignal: () => state.agentSignal,
     attach(bound) {
       scope = bound
       sync(bound)

@@ -24,6 +24,7 @@ import { watchFleetChannel } from './fleet'
 import { createContextHeadersDefinition } from './headers'
 import { watchOverviewRoute } from './overview'
 import { watchPromptInjection } from './promptInjection'
+import { applyAgentSignal } from './agentSignal'
 import { watchStepIdentity } from './stepIdentity'
 import { watchSkillCatalog } from './skills'
 import { watchRecomChannel } from './recoms'
@@ -107,6 +108,7 @@ export function apply(ctx: Context, config: Config): void {
   watchSnapshotRoute(ctx, backfill, cache, pricing)
   overview = watchOverviewRoute(ctx, pricing, backfill, { cache })
   watchPromptInjection(ctx, config)
+  applyAgentSignal(ctx, config)
 }
 
 export { startFoldWorkerChannel }

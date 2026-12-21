@@ -29,6 +29,7 @@ import { MILESTONE_COLOR, MilestoneIcon } from './milestoneIcons'
 import type { MilestoneGroup } from './timelineMilestones'
 import { milestoneEntryRows } from './timelineMilestoneText'
 import type { RecentFacts } from '../../shared/types'
+import { computeGaugeHealth } from '../../shared/gauge'
 import { makeContextPanelStat, panelTallyOf } from './contextPanelStats'
 
 const RETRIES = 2
@@ -201,6 +202,12 @@ export function makeContextSection(ctx: ClientCtx, kit: ViewKit): (props: Contex
     if (data === null || data.unsupported !== undefined) return null
     const line = headlineOf(data, pressure, breakdown)
     if (line.tokens <= 0 && data.last === undefined) return null
+    const health = computeGaugeHealth({ pressurePct: line.pct, outputs: rows?.map(row => row.output) })
+    const healthLabel = health.level === 'healthy'
+      ? t('health.healthy')
+      : health.level === 'watch'
+        ? t('health.watch')
+        : health.level === 'handoff' ? t('health.handoff') : null
     const dismiss = (): void => {
       if (props.dismissOverlay !== undefined) props.dismissOverlay()
     }
@@ -331,6 +338,21 @@ export function makeContextSection(ctx: ClientCtx, kit: ViewKit): (props: Contex
               onPickKey={cat => { openView({ cat })() }}
               onPickRest={openView('current')}
             />
+            {healthLabel === null
+              ? null
+              : (
+                <div
+                  className={`lc-psec-health lc-psec-health-${health.level}`}
+                  data-lc-health={health.level}
+                  title={healthLabel}
+                >
+                  <span className="lc-psec-health-dot" aria-hidden="true" />
+                  <span className="lc-psec-health-label">{healthLabel}</span>
+                  {health.level === 'healthy'
+                    ? null
+                    : <span className="lc-psec-health-hint">{t('health.checkpoint')}</span>}
+                </div>
+              )}
             <button type="button" className="lc-psec-steps" title={t('timeline.title')} onClick={openView('timeline')}>
               <span className="lc-psec-steps-label">{t('gran.delta')}</span>
               <span className="lc-psec-view">

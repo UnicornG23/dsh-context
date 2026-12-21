@@ -389,6 +389,7 @@ describe('createContextSettings defaults', () => {
       balanceSource: 'account',
       promptPrefix: '',
       promptSuffix: '',
+      agentSignal: 'tool-only',
       writable: false,
     })
   })
@@ -428,6 +429,8 @@ describe('set', () => {
     assert.equal(s.defaultDeltaBase(), 'turn')
     s.set('promptPrefix', 'Be terse.')
     assert.equal(s.store.getSnapshot().promptPrefix, 'Be terse.')
+    s.set('agentSignal', 'event-opt-in')
+    assert.equal(s.agentSignal(), 'event-opt-in')
     s.set('overviewAutoSteps', 'off')
     assert.equal(s.overviewAutoSteps(), 'off')
     s.set('defaultOverviewRange', 'today')
@@ -535,6 +538,7 @@ describe('attach', () => {
         balanceSource: 'api',
         promptPrefix: 'Be terse.',
         promptSuffix: 'Sign as Atlas.',
+        agentSignal: 'event-opt-in',
       },
       writable: true,
     })
@@ -556,6 +560,7 @@ describe('attach', () => {
       balanceSource: 'api',
       promptPrefix: 'Be terse.',
       promptSuffix: 'Sign as Atlas.',
+      agentSignal: 'event-opt-in',
       writable: true,
     })
     const defaults = createContextSettings()
@@ -608,6 +613,7 @@ describe('attach', () => {
         balanceSource: 'account',
         promptPrefix: '',
         promptSuffix: '',
+        agentSignal: 'tool-only',
         writable: false,
       })
     }
@@ -617,7 +623,7 @@ describe('attach', () => {
     const s = createContextSettings()
     s.attach(new TestSettingsScope({
       status: 'ready',
-      value: { defaultPlacement: 'window', defaultGranularity: 'bogus', defaultTimelineMode: 7, defaultTimelineMetric: 'speed', defaultDeltaBase: 'bogus', defaultToolSort: 'alpha', defaultFileSort: 'alpha', insightsEntry: 42, overviewAutoSteps: 200, defaultOverviewRange: 'week', fleetTab: 7, sessionPanelCard: 'visible', balanceSource: 'credit', promptPrefix: 9, promptSuffix: {} },
+      value: { defaultPlacement: 'window', defaultGranularity: 'bogus', defaultTimelineMode: 7, defaultTimelineMetric: 'speed', defaultDeltaBase: 'bogus', defaultToolSort: 'alpha', defaultFileSort: 'alpha', insightsEntry: 42, overviewAutoSteps: 200, defaultOverviewRange: 'week', fleetTab: 7, sessionPanelCard: 'visible', balanceSource: 'credit', promptPrefix: 9, promptSuffix: {}, agentSignal: 'bogus' },
       writable: false,
     }))
     assert.equal(s.defaultPlacement(), 'all')
@@ -635,6 +641,7 @@ describe('attach', () => {
     assert.equal(s.balanceSource(), 'account', 'an unknown source degrades to the account arm')
     assert.equal(s.store.getSnapshot().promptPrefix, '', 'a non-string prompt value degrades to the empty default')
     assert.equal(s.store.getSnapshot().promptSuffix, '')
+    assert.equal(s.agentSignal(), 'tool-only', 'an unknown signal arm degrades to tool-only')
   })
 
   test('an invalid scope value degrades a gate to its default instead of keeping the current one', () => {
@@ -760,6 +767,7 @@ describe('attach', () => {
       balanceSource: 'account',
       promptPrefix: '',
       promptSuffix: '',
+      agentSignal: 'tool-only',
       writable: true,
     })
   })

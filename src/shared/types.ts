@@ -206,6 +206,8 @@ export type FleetTab = ShowHide
 
 export type SessionPanelCard = ShowHide
 
+export type AgentSignalMode = 'off' | 'tool-only' | 'event-opt-in'
+
 export interface PluginSettings {
   defaultPlacement: DefaultPlacement
   defaultGranularity: DefaultGranularity
@@ -222,6 +224,7 @@ export interface PluginSettings {
   balanceSource: BalanceSource
   promptPrefix: string
   promptSuffix: string
+  agentSignal: AgentSignalMode
 }
 
 export type SettingsField = keyof PluginSettings
