@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // Tests import node:assert and vitest; the app code stays on types: [].
+    "types": ["node"]
+  },
+  "include": ["tests/**/*.ts", "tests/**/*.tsx", "scripts/**/*.ts", "src/client/globals.d.ts", "vitest.config.ts", "tsdown.config.ts"]
+}
