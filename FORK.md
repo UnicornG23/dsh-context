@@ -22,11 +22,11 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
    - `tool-only` (default): register one small read-only tool so the model can ask for the
      gauge on demand; no automatic tail messages.
    - `event-opt-in`: `tool-only` plus an opt-in `agent/pre-step` tail hint that fires only
-     when triggers match (high context pressure + sustained output shrink + active task),
-     with a cooldown.
+     for main sessions mid-turn (`step > 1`) when text-bearing output shrinks at 60%+
+     pressure, with a cooldown.
 2. **Human-side health signals**:
    - output-shrink indicator derived from recent assistant output tokens against a
-     same-session baseline, rendered as a status light (grey / yellow / red) with a
+     same-session baseline, rendered as a status light (green / yellow / red) with a
      "record checkpoint" suggestion. No model-facing text is added for this signal in the
      default mode.
 3. **Checkpoint protocol** (later):
@@ -39,12 +39,67 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
 
 ## Design constraints
 
-- Never rewrite history mid-session: all model-side signals are tail appends or tool
-  calls; checkpoint files are loaded at session start only.
-- Mode changes that alter the tool schema should take effect in a new session, because
-  changing the tool list invalidates the cached prefix once.
+- Never rewrite history mid-session: all model-side signals are admitted pre-step
+  messages or tool calls; checkpoint files are loaded at session start only.
+- Mode changes apply immediately. Changing the tool list invalidates the cached prefix
+  once, so a new session is recommended after switching modes.
 - Keep every upstream test and translation intact; follow the repository's `AGENTS.md`
   for code style and tests.
+
+## Implemented on `feat/bidirectional-gauge` (2026-12-21)
+
+- **`agentSignal` switch** (new "Model Signal" settings group, 8 locales, default
+  `tool-only`):
+  - `off`: no gauge tool, no injected messages.
+  - `tool-only`: one read-only tool `context_gauge` returning health, the shared
+    context-pressure projection, cumulative session cache hit, and the recent
+    output-vs-baseline trend.
+  - `event-opt-in`: the same tool plus one `agent/pre-step` message appended to
+    `decision.messages` only for main sessions with `step > 1`, when text-bearing output
+    is shrinking and pressure is at least 60%; cooldown is 8 session `seq` steps.
+    Tool-only steps and interrupted assistant messages do not count toward the trend. The
+    hint says "consider summarizing progress or wrapping up soon".
+  - The host listens to `loader/volatile-update` and registers/disposes the tool
+    immediately when the mode changes; both the mode listener and the pre-step listener
+    are owned by the injected scope's effect so a service reload cannot duplicate hints.
+    The tool is available to all agents; event hints are skipped in `subagent`-origin
+    sessions. The tool list is part of the cached prefix, so switching modes changes that
+    prefix once; a new session is recommended after switching.
+  - Readings come from `assistant/message` usage via `session.snapshotEvents()`
+    (incremental scan, last 32 outputs), the `contextPressure` and `contextTimeline`
+    projections through the shared `occupancyOf` helper (the same occupancy formula and
+    rounding as the Context panel), and cumulative session cache totals
+    (`cacheRead / (input + cacheRead + cacheWrite)`); the tool labels the latter "session
+    cache hit".
+  - Event-mode hints are returned as admitted pre-step messages (`decision.messages`), so
+    the agent loop places them at the tail; the system prompt and history are never
+    rewritten.
+- **Human-facing health light**:
+  - Shared pure helpers `src/shared/gauge.ts::computeGaugeHealth` and `occupancyOf`; a
+    status row in the Context panel under the composition bar.
+  - Levels: watch at 60%+ pressure ("Context high"), handoff at 80%+ pressure or shrink
+    at 60%+ pressure ("Consider handoff"). Output shrink = last 2 outputs at most 50% of
+    the median of up to 8 prior outputs (baseline >= 60 tokens), counted only at 60%+
+    pressure. The host feed counts only text-bearing assistant steps; the panel feed uses
+    the recent `RequestRecord.output` values as-is, so panel shrink flags are gated only
+    by pressure.
+  - Rendered as healthy (green), context high (yellow + "Record a checkpoint"), or
+    consider handoff (red + "Record a checkpoint"); unknown data hides the light.
+  - Offline replay of 228 sessions (28,604 assistant steps): the pre-gate raw output-shrink
+    flags were 2,573/28,568 (~9%), 83% on steps with no text output. After the 60% pressure
+    gate the UI feed flags 85 steps (0.3%; 773 watch, 85 handoff); with the host's
+    text-bearing filter, 31 shrink flags and 22 event triggers remain. Thresholds and the
+    8-seq cooldown are still constants.
+- **Review fixes**: listener cleanup on injected-service reloads, pre-step messages via
+  `decision.messages`, pressure/occupancy aligned with the Context panel, `snapshotEvents`
+  instead of the deprecated `eventAt`, subagent and interrupted-step filtering, neutral
+  model-facing wording, and per-language settings copy that says changes apply immediately.
+- **Tests**: `tests/shared/gauge.spec.ts`, `tests/host/agentSignal.spec.ts`, plus updates
+  to config, settings, and context panel specs. Compatibility notes for these additions
+  are in `docs/compatibility.md`.
+- **Not included yet**: checkpoint protocol (`MEMORY.md` / `HANDOFF.md`), RAGFlow adapter,
+  a UI action to record a checkpoint, configurable thresholds, and desktop-profile
+  installation / live-session verification.
 
 ## Local verification notes (2026-12-21)
 
@@ -54,15 +109,18 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
   dependencies were installed with `pnpm install --no-frozen-lockfile --ignore-scripts`,
   and `package.json` / `pnpm-lock.yaml` were restored afterwards.
 - `pnpm run build` succeeds with tsdown (`lib/index.js`, `lib/client.js`).
-- A targeted test run (`tests/host/stepIdentity.spec.ts`) passed under vitest.
-- The full `pnpm run check` gate (lint/typecheck/coverage) has not been run in this
-  environment yet.
+- Full vitest suite: 150 files, 3462 passed, 140 skipped. Full coverage: 269 files at
+  100% per file (statements, branches, functions, lines).
+- Bun 1.5.0 was fetched into `.tmp` only for verification and added to PATH:
+  `bun lint`, `bun check --no-script -p tsconfig.tests.json --incremental`, and the
+  composite `pnpm run check --full` (lint + typecheck + coverage) pass. Local `tsc`
+  passes for both the source and test configs.
 
 ## Status
 
 - [x] fork imported, dependencies installed for local verification
-- [x] build passes; targeted tests pass
-- [ ] `agentSignal` config + settings UI
-- [ ] health light / output-shrink signal
+- [x] build, lint, typecheck, and full tests pass; coverage is 100% per file
+- [x] `agentSignal` config + settings UI
+- [x] health light / output-shrink signal
 - [ ] checkpoint protocol
 - [ ] RAGFlow adapter
