@@ -93,6 +93,29 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
     gate the UI feed flags 85 steps (0.3%; 773 watch, 85 handoff); with the host's
     text-bearing filter, 31 shrink flags and 22 event triggers remain. Thresholds and the
     8-seq cooldown are still constants.
+- **Manual HANDOFF flow (M1, 2026-12-21)**:
+  - Shared protocol `src/shared/handoff.ts`: front matter and nine English sections
+    (`Goal`, `State`, `Done`, `Verified`, `Decisions`, `Blockers & Assumptions`,
+    `Next action (single)`, `Do not`, `Pointers`); at most 30 non-empty body lines and
+    8 KB; evidence pointers on Done items; one concrete next action; TODO placeholders,
+    vague next actions, and secret patterns are rejected.
+  - Host `src/host/handoff.ts`: `POST /api/dsh-context/handoff` with `status`, `draft`,
+    and `confirm`. `draft` builds a deterministic skeleton from the observed session
+    (id, seq, title, last user request, workspace, git state). `confirm` completes and
+    validates the edited markdown, archives the old `HANDOFF.md` under
+    `.dsh/handoff/archive/`, atomically replaces `<workspace>/HANDOFF.md`, enforces the
+    base-hash conflict check, serializes writes per workspace, and rejects symlink or
+    escaped paths. It returns the handoff id/hash and the visible new-session start
+    message.
+  - Client `src/client/components/handoffEntry.tsx` + `src/client/handoff.ts`: a
+    "Record checkpoint" button in the compact Context panel, the full Context tab's
+    Current Context card, and the `/context` modal; an editable draft modal with
+    regenerate/cancel/confirm, validation and conflict errors, and a copyable
+    new-session message after success; 8 locales.
+  - Limits: optional read-only handoff tool, automatic new-session creation, M2
+    suggestion triggers, `MEMORY.md`, RAGFlow, 10-session offline replay, and the real
+    handoff drill are still pending. `status.stale` compares only a caller-supplied
+    expected hash; drafts report `stale: false`.
 - **Review fixes**: listener cleanup on injected-service reloads, pre-step messages via
   `decision.messages`, pressure/occupancy aligned with the Context panel, `snapshotEvents`
   instead of the deprecated `eventAt`, subagent and interrupted-step filtering, neutral
@@ -108,12 +131,14 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
   event-mode triggers still need a real-session check.
   The renderer log had repeated React #185 subscriber errors since long before this
   install, so they are not specific to this fork.
-- **Tests**: `tests/shared/gauge.spec.ts`, `tests/host/agentSignal.spec.ts`, plus updates
+- **Tests**: `tests/shared/gauge.spec.ts`, `tests/host/agentSignal.spec.ts`,
+  `tests/shared/handoff.spec.ts`, `tests/host/handoff.spec.ts`,
+  `tests/client/handoff.spec.ts`, `tests/client/components/handoff.spec.ts`, plus updates
   to config, settings, and context panel specs. Compatibility notes for these additions
   are in `docs/compatibility.md`.
-- **Not included yet**: checkpoint protocol (`MEMORY.md` / `HANDOFF.md`), RAGFlow adapter,
-  a UI action to record a checkpoint, configurable thresholds, and live mode-switching /
-  event-trigger confirmation.
+- **Not included yet**: `MEMORY.md`, M2 automatic suggestion triggers, the optional
+  read-only handoff tool, auto new-session creation, RAGFlow adapter, configurable
+  thresholds, and live mode-switching / event-trigger / first handoff-drill confirmation.
 
 ## Local verification notes (2026-12-21)
 
@@ -123,7 +148,7 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
   dependencies were installed with `pnpm install --no-frozen-lockfile --ignore-scripts`,
   and `package.json` / `pnpm-lock.yaml` were restored afterwards.
 - `pnpm run build` succeeds with tsdown (`lib/index.js`, `lib/client.js`).
-- Full vitest suite: 150 files, 3463 passed, 140 skipped. Full coverage: 271 files at
+- Full vitest suite: 154 files, 3527 passed, 140 skipped. Full coverage: 275 files at
   100% per file (statements, branches, functions, lines).
 - Bun 1.5.0 was fetched into `.tmp` only for verification and added to PATH:
   `bun lint`, `bun check --no-script -p tsconfig.tests.json --incremental`, and the
@@ -136,5 +161,8 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
 - [x] build, lint, typecheck, and full tests pass; coverage is 100% per file
 - [x] `agentSignal` config + settings UI
 - [x] health light / output-shrink signal (compact card, full Context tab, /context modal)
-- [ ] checkpoint protocol
+- [x] manual HANDOFF flow (M1): record button, editable draft/confirm, atomic HANDOFF.md
+  write + archive, first-session message copy
+- [ ] HANDOFF M1 wrap-up / M2: live handoff drill, 10-session replay, optional read-only
+  tool, auto new session, automatic suggestions, MEMORY.md
 - [ ] RAGFlow adapter
