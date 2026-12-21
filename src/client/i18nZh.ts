@@ -888,6 +888,21 @@ export const DICT_ZH = {
   'ov.time.m': '{n} 分钟前',
   'ov.time.h': '{n} 小时前',
   'ov.time.d': '{n} 天前',
+  'handoff.record': '记录存档点',
+  'handoff.loading': '正在生成草稿…',
+  'handoff.regenerate': '重新生成',
+  'handoff.write': '确认写入',
+  'handoff.writing': '写入中…',
+  'handoff.cancel': '取消',
+  'handoff.editor': 'HANDOFF.md 内容',
+  'handoff.status.exists': 'HANDOFF.md 已存在',
+  'handoff.status.missing': '尚无 HANDOFF.md',
+  'handoff.status.stale': '已过期',
+  'handoff.newSessionMessage': '新会话首条消息',
+  'handoff.copy': '复制',
+  'handoff.copied': '已复制',
+  'handoff.copyFailed': '复制失败，请手动选择文本复制。',
+  'handoff.archived': '上一版已归档：{path}',
 } satisfies Record<string, string>
 
 export type DictKey = keyof typeof DICT_ZH

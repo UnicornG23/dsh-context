@@ -5,6 +5,7 @@ import type { GaugeHealth } from '../../shared/gauge'
 import { IconGauge } from '../primitives'
 import type { StackedBarProps, LegendProps } from './stackedBar'
 import { makeHealthRow } from './healthRow'
+import { makeHandoffEntry } from './handoffEntry'
 
 type LegendFn = (props: LegendProps) => ReactElement
 
@@ -14,6 +15,7 @@ export interface CurrentCompositionProps {
   health?: GaugeHealth
   hoverKey?: string | null
   onHoverKey?: (key: string | null) => void
+  sessionId?: string
 }
 
 export function makeCurrentComposition(
@@ -23,8 +25,10 @@ export function makeCurrentComposition(
 ): (props: CurrentCompositionProps) => ReactElement {
   const { t, fmt } = kit
   const HealthRow = makeHealthRow(kit)
+  const HandoffEntry = makeHandoffEntry(kit)
   return function CurrentComposition(props: CurrentCompositionProps): ReactElement {
     const head = props.head
+    const sessionId = typeof props.sessionId === 'string' && props.sessionId !== '' ? props.sessionId : undefined
     return (
       <div className="lc-card" data-lc-current>
         <div className="lc-card-title">
@@ -59,7 +63,12 @@ export function makeCurrentComposition(
           reserve={head.reserve}
         />
         <Legend parts={head.parts} hoverKey={props.hoverKey} onHoverKey={props.onHoverKey} />
-        {props.health === undefined ? null : <HealthRow health={props.health} />}
+        {props.health === undefined && sessionId === undefined ? null : (
+          <div className="lc-handoff-bar" data-lc-handoff-bar>
+            {props.health === undefined ? null : <HealthRow health={props.health} />}
+            <HandoffEntry sessionId={sessionId} />
+          </div>
+        )}
       </div>
     )
   }

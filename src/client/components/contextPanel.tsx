@@ -32,6 +32,7 @@ import type { RecentFacts } from '../../shared/types'
 import { contextHealthOf } from '../contextHealth'
 import { makeContextPanelStat, panelTallyOf } from './contextPanelStats'
 import { makeHealthRow } from './healthRow'
+import { makeHandoffEntry } from './handoffEntry'
 
 const RETRIES = 2
 
@@ -129,6 +130,7 @@ export function makeContextSection(ctx: ClientCtx, kit: ViewKit): (props: Contex
   const StackedBar = makeStackedBar(kit)
   const ContextPanelStat = makeContextPanelStat(kit)
   const HealthRow = makeHealthRow(kit)
+  const HandoffEntry = makeHandoffEntry(kit)
   function ContextSectionBody(props: ContextSectionProps): ReactElement | null {
     kit.useLocaleTick()
     const sessionId = typeof props.sessionId === 'string' ? props.sessionId : ''
@@ -335,7 +337,10 @@ export function makeContextSection(ctx: ClientCtx, kit: ViewKit): (props: Contex
               onPickKey={cat => { openView({ cat })() }}
               onPickRest={openView('current')}
             />
-            <HealthRow health={health} />
+            <div className="lc-handoff-bar" data-lc-handoff-bar>
+              <HealthRow health={health} />
+              <HandoffEntry sessionId={sessionId !== '' ? sessionId : undefined} />
+            </div>
             <button type="button" className="lc-psec-steps" title={t('timeline.title')} onClick={openView('timeline')}>
               <span className="lc-psec-steps-label">{t('gran.delta')}</span>
               <span className="lc-psec-view">

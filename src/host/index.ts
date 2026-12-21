@@ -27,6 +27,7 @@ import { watchPromptInjection } from './promptInjection'
 import { applyAgentSignal } from './agentSignal'
 import { watchStepIdentity } from './stepIdentity'
 import { watchSkillCatalog } from './skills'
+import { watchHandoffRoute } from './handoff'
 import { watchRecomChannel } from './recoms'
 import { watchSnapshotRoute } from './snapshotRoute'
 import { watchTimelineRowSweep } from './sweep'
@@ -53,6 +54,7 @@ export function apply(ctx: Context, config: Config): void {
   watchBalanceChannel(ctx, harnessVersion ?? '0.0.0')
   watchRecomChannel(ctx, { warm: true })
   watchSkillCatalog(ctx)
+  watchHandoffRoute(ctx)
   watchFleetChannel(ctx, coldReads)
   watchAttachmentChannel(ctx, coldReads)
   if (harnessVersion !== undefined && !meetsBaseline(harnessVersion)) {

@@ -668,6 +668,7 @@ export function makeContextView(
         subtitle={subtitle}
         hoverKey={hoverCat}
         onHoverKey={handleHoverKey}
+        sessionId={typeof sessionId === 'string' ? sessionId : undefined}
       />
     )
     const timelineBase = {
