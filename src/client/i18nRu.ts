@@ -905,4 +905,8 @@ export const DICT_RU = {
   'handoff.copied': 'Скопировано',
   'handoff.copyFailed': 'Не удалось скопировать. Выделите сообщение и скопируйте вручную.',
   'handoff.archived': 'Предыдущая версия заархивирована: {path}',
+  'handoff.suggestion.watch': 'Контекст заполнен на {pct}%. Рассмотрите возможность записать контрольную точку.',
+  'handoff.suggestion.shrink': 'Вывод сокращается при заполнении контекста на {pct}%. Рассмотрите возможность записать контрольную точку.',
+  'handoff.suggestion.pressure': 'Контекст заполнен на {pct}%. Рассмотрите возможность вскоре записать контрольную точку.',
+  'handoff.suggestion.dismiss': 'Скрыть',
 } satisfies Record<DictKey, string>

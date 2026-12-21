@@ -17,3 +17,9 @@
 .lc-handoff-issues { margin: 4px 0 0; padding-left: 18px; font-size: 11px; color: var(--dsw-alias-label-secondary); }
 .lc-handoff-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 10px; }
 .lc-handoff-message { margin: 8px 0; padding: 10px; max-height: 40vh; overflow: auto; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; background: var(--dsw-alias-bg-layer-2, var(--dsw-alias-bg-layer-1)); color: var(--dsw-alias-label-primary); font-family: var(--dsw-font-family-mono, monospace); font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lc-handoff-suggestion { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 16px; }
+.lc-handoff-suggestion[data-lc-handoff-suggestion="handoff"] { color: var(--dsw-alias-label-primary); }
+.lc-handoff-suggestion-text { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+.lc-handoff-dismiss { flex: none; margin-left: auto; border: 0; background: transparent; color: var(--dsw-alias-label-tertiary); font-size: 11px; line-height: 16px; padding: 0 2px; cursor: pointer; font-family: inherit; white-space: nowrap; }
+.lc-handoff-dismiss:hover { color: var(--dsw-alias-label-primary); }
+.lc-handoff-dismiss:focus-visible { outline: 1px solid var(--dsw-alias-label-primary); outline-offset: 1px; border-radius: 2px; }

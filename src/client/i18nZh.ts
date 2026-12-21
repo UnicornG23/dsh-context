@@ -903,6 +903,10 @@ export const DICT_ZH = {
   'handoff.copied': '已复制',
   'handoff.copyFailed': '复制失败，请手动选择文本复制。',
   'handoff.archived': '上一版已归档：{path}',
+  'handoff.suggestion.watch': '上下文已达 {pct}%：建议记录存档点。',
+  'handoff.suggestion.shrink': '上下文已达 {pct}%，输出在缩水：建议记录存档点。',
+  'handoff.suggestion.pressure': '上下文已达 {pct}%：建议尽快记录存档点。',
+  'handoff.suggestion.dismiss': '忽略',
 } satisfies Record<string, string>
 
 export type DictKey = keyof typeof DICT_ZH

@@ -905,4 +905,8 @@ export const DICT_DE = {
   'handoff.copied': 'Kopiert',
   'handoff.copyFailed': 'Kopieren fehlgeschlagen. Wähle die Nachricht aus und kopiere sie manuell.',
   'handoff.archived': 'Vorherige Version archiviert: {path}',
+  'handoff.suggestion.watch': 'Der Kontext liegt bei {pct} %. Erwäge, einen Checkpoint zu speichern.',
+  'handoff.suggestion.shrink': 'Die Ausgabe schrumpft bei {pct} % Kontext. Erwäge, einen Checkpoint zu speichern.',
+  'handoff.suggestion.pressure': 'Der Kontext liegt bei {pct} %. Erwäge, bald einen Checkpoint zu speichern.',
+  'handoff.suggestion.dismiss': 'Ignorieren',
 } satisfies Record<DictKey, string>

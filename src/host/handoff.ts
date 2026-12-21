@@ -5,6 +5,14 @@ import { randomBytes } from 'node:crypto'
 import { join, resolve } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { stringOf } from '../shared/decode'
+import type { GaugeHealth } from '../shared/gauge'
+import {
+  dismissHandoffSuggestion,
+  handoffSuggestionStateOf,
+  handoffSuggestionUnavailable,
+  type HandoffSuggestionMemory,
+  type HandoffSuggestionValue,
+} from '../shared/handoffSuggestion'
 import {
   HANDOFF_ARCHIVE_DIR,
   HANDOFF_FILE_NAME,
@@ -21,10 +29,13 @@ import {
   type HandoffDraftValue,
   type HandoffStatusValue,
 } from '../shared/handoff'
+import { gaugeReadingOf } from './agentSignal'
 import { asRecord } from './record'
 import { failure, mountPostRoute, readBody, reply } from './postRoute'
 
 export const HANDOFF_ROUTE = '/api/dsh-context/handoff'
+
+const MAX_SUGGESTION_SESSIONS = 64
 
 export interface GitState {
   head?: string
@@ -265,6 +276,55 @@ function hashOf(value: unknown, field: string): string | null | undefined {
   throw routeError('dsh-context/bad-request', `${field} must be a string of at most 128 characters, or null`)
 }
 
+interface LiveSuggestionSource {
+  health: GaugeHealth
+  seq: number
+}
+
+function liveSessionOf(ctx: Context, sessionId: string): unknown {
+  const sessions = asRecord(ctx.get('sessions'))
+  const get = sessions?.get
+  if (typeof get !== 'function') return undefined
+  try {
+    return (get as (id: string) => unknown).call(sessions, sessionId)
+  } catch {
+    return undefined
+  }
+}
+
+function liveSuggestionSourceOf(ctx: Context, sessionId: string): LiveSuggestionSource | null {
+  const session = asRecord(liveSessionOf(ctx, sessionId))
+  if (session === null) return null
+  try {
+    const meter = asRecord(ctx.get('tokenMeter'))
+    if (meter === null || typeof meter.contextPressure !== 'function') return null
+    if (asRecord(session.header)?.origin === 'subagent') return null
+    const rawSeq = session.seq
+    if (typeof rawSeq !== 'number' || !Number.isFinite(rawSeq) || rawSeq < 0) return null
+    const pressure = meter.contextPressure as (input: unknown) => { pressureTokens?: number; contextWindow?: number } | undefined
+    const projections = (ctx as unknown as { sessionProjections?: unknown }).sessionProjections
+    const health = gaugeReadingOf(
+      session,
+      { contextPressure: input => pressure.call(meter, input) },
+      projections as Parameters<typeof gaugeReadingOf>[2],
+    ).health
+    return { health, seq: rawSeq }
+  } catch {
+    return null
+  }
+}
+
+function rememberSuggestion(
+  map: Map<string, HandoffSuggestionMemory>,
+  sessionId: string,
+  memory: HandoffSuggestionMemory | null,
+): void {
+  map.delete(sessionId)
+  if (memory === null) return
+  map.set(sessionId, memory)
+  if (map.size > MAX_SUGGESTION_SESSIONS) map.delete(map.keys().next().value as string)
+}
+
 function withLock<T>(locks: Map<string, Promise<void>>, key: string, task: () => Promise<T>): Promise<T> {
   const previous = locks.get(key) ?? Promise.resolve()
   const run = previous.then(task)
@@ -281,6 +341,28 @@ export function watchHandoffRoute(ctx: Context, options: HandoffRouteOptions = {
   const gitOf = options.git ?? readGitState
   const randomOf = options.random ?? (() => randomBytes(6).toString('hex'))
   const locks = new Map<string, Promise<void>>()
+  const suggestions = new Map<string, HandoffSuggestionMemory>()
+
+  const suggestion = (sessionId: string): HandoffSuggestionValue => {
+    const source = liveSuggestionSourceOf(ctx, sessionId)
+    if (source === null) return handoffSuggestionUnavailable()
+    const next = handoffSuggestionStateOf(source.health, source.seq, suggestions.get(sessionId) ?? null)
+    rememberSuggestion(suggestions, sessionId, next.memory)
+    return next.value
+  }
+
+  const dismiss = (sessionId: string): HandoffSuggestionValue => {
+    const source = liveSuggestionSourceOf(ctx, sessionId)
+    if (source === null) return handoffSuggestionUnavailable()
+    const current = handoffSuggestionStateOf(source.health, source.seq, suggestions.get(sessionId) ?? null)
+    if (current.memory === null) {
+      rememberSuggestion(suggestions, sessionId, null)
+      return current.value
+    }
+    const memory = dismissHandoffSuggestion(current.memory, source.seq)
+    rememberSuggestion(suggestions, sessionId, memory)
+    return handoffSuggestionStateOf(source.health, source.seq, memory).value
+  }
 
   const status = async (sessionId: string, expectedHash: string | null | undefined): Promise<HandoffStatusValue> => {
     const session = await sessionSnapshotOf(ctx, sessionId)
@@ -341,6 +423,14 @@ export function watchHandoffRoute(ctx: Context, options: HandoffRouteOptions = {
       }
       const archived = current === null ? null : await archiveCurrentFile(workspace, current.text, now)
       await writeAtomic(workspace, finalText, randomOf())
+      const previous = suggestions.get(sessionId)
+      const cooldownSeq = liveSuggestionSourceOf(ctx, sessionId)?.seq ?? session.seq
+      rememberSuggestion(suggestions, sessionId, {
+        active: false,
+        level: previous?.level ?? 'watch',
+        lastSeq: cooldownSeq,
+        dismissed: true,
+      })
       const path = join(workspace, HANDOFF_FILE_NAME)
       return {
         path,
@@ -378,6 +468,8 @@ export function watchHandoffRoute(ctx: Context, options: HandoffRouteOptions = {
         if (sessionId === undefined) throw routeError('dsh-context/bad-request', 'sessionId is required')
         if (body.action === 'status') return reply({ ok: true, value: await status(sessionId, hashOf(body.expectedHash, 'expectedHash')) })
         if (body.action === 'draft') return reply({ ok: true, value: await draft(sessionId) })
+        if (body.action === 'suggestion') return reply({ ok: true, value: suggestion(sessionId) })
+        if (body.action === 'dismiss') return reply({ ok: true, value: dismiss(sessionId) })
         if (body.action === 'confirm') {
           const markdown = body.markdown
           if (typeof markdown !== 'string' || markdown.trim() === '') throw routeError('dsh-context/bad-request', 'markdown must be a non-empty string')
@@ -385,7 +477,7 @@ export function watchHandoffRoute(ctx: Context, options: HandoffRouteOptions = {
           if (baseHash === undefined) throw routeError('dsh-context/bad-request', 'baseHash is required')
           return reply({ ok: true, value: await confirm(sessionId, markdown, baseHash) })
         }
-        throw routeError('dsh-context/bad-request', 'action must be status, draft, or confirm')
+        throw routeError('dsh-context/bad-request', 'action must be status, draft, confirm, suggestion, or dismiss')
       } catch (err) {
         if (err instanceof HandoffRouteError) return reply({ ok: false, error: { code: err.code, message: err.message, ...err.extra } })
         return failure('gateway/internal', messageOf(err))

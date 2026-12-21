@@ -905,4 +905,8 @@ export const DICT_JA = {
   'handoff.copied': 'コピーしました',
   'handoff.copyFailed': 'コピーに失敗しました。メッセージを選択して手動でコピーしてください。',
   'handoff.archived': '前のバージョンをアーカイブしました：{path}',
+  'handoff.suggestion.watch': 'コンテキストが {pct}% に達しました。チェックポイントの記録を検討してください。',
+  'handoff.suggestion.shrink': 'コンテキスト {pct}% で出力が縮小しています。チェックポイントの記録を検討してください。',
+  'handoff.suggestion.pressure': 'コンテキストが {pct}% に達しました。早めにチェックポイントを記録してください。',
+  'handoff.suggestion.dismiss': '無視',
 } satisfies Record<DictKey, string>

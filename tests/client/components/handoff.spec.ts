@@ -17,6 +17,7 @@ import {
 import { stubFetch, valueReply, failureReply, jsonReply, type FetchCall } from '../helpers/fetch'
 import type { Headline } from '../../../src/client/headline'
 import type { GaugeHealth } from '../../../src/shared/gauge'
+import type { HandoffSuggestionValue } from '../../../src/shared/handoffSuggestion'
 
 const FRONT = {
   handoff_version: 1,
@@ -481,6 +482,306 @@ describe('handoff entry in the three context surfaces', () => {
       useProjection: (key: string) => key === 'contextTimeline' ? timelineData() : undefined,
     }))
     assert.ok(document.body.querySelector('.lc-modal-card [data-lc-current] [data-lc-handoff-record]') !== null)
+    await m.unmount()
+  })
+})
+
+function suggestionOf(over: Partial<HandoffSuggestionValue> = {}): HandoffSuggestionValue {
+  return {
+    active: true,
+    level: 'watch',
+    reason: 'pressure',
+    seq: 1,
+    pressurePct: 65.2,
+    shrink: false,
+    cooldownRemaining: 0,
+    ...over,
+  }
+}
+
+describe('HandoffEntry suggestions', () => {
+  test('queries the host suggestion for every health level and renders host wording', async () => {
+    let current = suggestionOf()
+    const calls = stubFetch(() => valueReply(current))
+    const m = await mount(h(Entry, { sessionId: 's1', health: { ...HEALTH, level: 'healthy' }, seq: 1 }))
+    await until(() => m.container.querySelector('[data-lc-handoff-suggestion="watch"]') !== null, 'watch suggestion never appeared')
+    assert.deepEqual(calls[0].body, { action: 'suggestion', sessionId: 's1' })
+    assert.ok(text(m.container).includes('Context is at 65%. Consider recording a checkpoint.'))
+    current = suggestionOf({ level: 'handoff', reason: 'shrink', pressurePct: 72.6, shrink: true })
+    await m.update(h(Entry, { sessionId: 's1', health: { ...HEALTH, level: 'watch' }, seq: 2 }))
+    await until(() => m.container.querySelector('[data-lc-handoff-suggestion="handoff"]') !== null, 'handoff suggestion never appeared')
+    assert.ok(text(m.container).includes('Output is shrinking at 73% context. Consider recording a checkpoint.'))
+    current = suggestionOf({ level: 'handoff', reason: 'pressure', pressurePct: null })
+    await m.update(h(Entry, { sessionId: 's1', health: { ...HEALTH, level: 'handoff' }, seq: 3 }))
+    await until(() => text(m.container).includes('Context is at ?%. Consider recording a checkpoint soon.'), 'pressure wording never appeared')
+    current = suggestionOf({ active: false, level: 'none', reason: 'healthy' })
+    await m.update(h(Entry, { sessionId: 's1', health: { ...HEALTH, level: 'healthy' }, seq: 4 }))
+    await until(() => m.container.querySelector('[data-lc-handoff-suggestion]') === null, 'suggestion never cleared')
+    assert.equal(calls.length, 4)
+    await m.update(h(Entry, { sessionId: 's1', health: undefined, seq: 5 }))
+    await flush()
+    assert.equal(calls.length, 4)
+    assert.equal(m.container.querySelector('[data-lc-handoff-suggestion]'), null)
+    await m.unmount()
+  })
+
+  test('hides inactive suggestions and stays quiet on failed suggestion requests', async () => {
+    stubFetch(() => valueReply(suggestionOf({ active: false, level: 'none', reason: 'healthy', cooldownRemaining: 0 })))
+    const inactive = await mount(h(Entry, { sessionId: 's1', health: HEALTH, seq: 1 }))
+    await flush()
+    await flush()
+    assert.equal(inactive.container.querySelector('[data-lc-handoff-suggestion]'), null)
+    await inactive.unmount()
+    stubFetch(() => Promise.reject(new Error('offline')))
+    const failed = await mount(h(Entry, { sessionId: 's2', health: HEALTH }))
+    await flush()
+    await flush()
+    assert.equal(failed.container.querySelector('[data-lc-handoff-suggestion]'), null)
+    await failed.unmount()
+  })
+
+  test('dismisses a suggestion and ignores a failed dismiss request', async () => {
+    const calls = stubFetch(call => call.body.action === 'dismiss'
+      ? valueReply(suggestionOf({ active: false, level: 'handoff', reason: 'dismissed', cooldownRemaining: 8 }))
+      : valueReply(suggestionOf()))
+    const m = await mount(h(Entry, { sessionId: 's1', health: HEALTH, seq: 1 }))
+    await until(() => m.container.querySelector('[data-lc-handoff-suggestion]') !== null, 'suggestion never appeared')
+    await click(query(m.container, '[data-lc-handoff-dismiss]'))
+    await flush()
+    assert.equal(m.container.querySelector('[data-lc-handoff-suggestion]'), null)
+    assert.deepEqual(calls[1].body, { action: 'dismiss', sessionId: 's1' })
+    await m.unmount()
+    stubFetch(call => call.body.action === 'dismiss'
+      ? Promise.reject(new Error('dismiss failed'))
+      : valueReply(suggestionOf()))
+    const failing = await mount(h(Entry, { sessionId: 's2', health: HEALTH, seq: 1 }))
+    await until(() => failing.container.querySelector('[data-lc-handoff-suggestion]') !== null, 'suggestion never appeared')
+    await click(query(failing.container, '[data-lc-handoff-dismiss]'))
+    await flush()
+    assert.equal(failing.container.querySelector('[data-lc-handoff-suggestion]'), null)
+    await failing.unmount()
+  })
+
+  test('drops stale suggestion responses when the seq changes', async () => {
+    const first = deferred<unknown>()
+    const second = deferred<unknown>()
+    const answers = [first, second]
+    let index = 0
+    stubFetch(() => answers[index++].promise)
+    const m = await mount(h(Entry, { sessionId: 's1', health: HEALTH, seq: 1 }))
+    await flush()
+    await m.update(h(Entry, { sessionId: 's1', health: HEALTH, seq: 2 }))
+    await flush()
+    first.resolve(valueReply(suggestionOf()))
+    await flush()
+    assert.equal(m.container.querySelector('[data-lc-handoff-suggestion]'), null)
+    second.resolve(valueReply(suggestionOf()))
+    await until(() => m.container.querySelector('[data-lc-handoff-suggestion]') !== null, 'fresh suggestion never appeared')
+    await m.unmount()
+  })
+
+  test('drops a stale failure when a newer suggestion request is already pending', async () => {
+    const first = deferred<unknown>()
+    const second = deferred<unknown>()
+    const answers = [first, second]
+    let index = 0
+    stubFetch(() => answers[index++].promise)
+    const m = await mount(h(Entry, { sessionId: 's1', health: HEALTH, seq: 1 }))
+    await flush()
+    await m.update(h(Entry, { sessionId: 's1', health: HEALTH, seq: 2 }))
+    await flush()
+    first.reject(new Error('old failure'))
+    await flush()
+    second.resolve(valueReply(suggestionOf()))
+    await until(() => m.container.querySelector('[data-lc-handoff-suggestion]') !== null, 'fresh suggestion never appeared after stale failure')
+    await m.unmount()
+  })
+
+  test('ignores a stale dismiss response once a newer suggestion request starts', async () => {
+    const dismissReply = deferred<unknown>()
+    const suggestionReply = deferred<unknown>()
+    let suggestions = 0
+    stubFetch(call => {
+      if (call.body.action === 'dismiss') return dismissReply.promise
+      suggestions += 1
+      return suggestions === 1 ? valueReply(suggestionOf()) : suggestionReply.promise
+    })
+    const m = await mount(h(Entry, { sessionId: 's1', health: HEALTH, seq: 1 }))
+    await until(() => m.container.querySelector('[data-lc-handoff-suggestion]') !== null, 'suggestion never appeared')
+    await click(query(m.container, '[data-lc-handoff-dismiss]'))
+    await flush()
+    await m.update(h(Entry, { sessionId: 's1', health: HEALTH, seq: 2 }))
+    await flush()
+    dismissReply.resolve(valueReply(suggestionOf({ active: true, reason: 'pressure' })))
+    await until(() => suggestions === 2, 'suggestion was never queried after the dismiss response')
+    assert.equal(m.container.querySelector('[data-lc-handoff-suggestion]'), null)
+    suggestionReply.resolve(valueReply(suggestionOf({ active: false, level: 'none', reason: 'healthy' })))
+    await flush()
+    assert.equal(m.container.querySelector('[data-lc-handoff-suggestion]'), null)
+    await m.unmount()
+  })
+
+  test('waits for an in-flight dismiss before querying the suggestion again', async () => {
+    const dismissReply = deferred<unknown>()
+    const suggestionReply = deferred<unknown>()
+    let suggestions = 0
+    const calls = stubFetch(call => {
+      if (call.body.action === 'dismiss') return dismissReply.promise
+      suggestions += 1
+      return suggestions === 1 ? valueReply(suggestionOf()) : suggestionReply.promise
+    })
+    const m = await mount(h(Entry, { sessionId: 's1', health: HEALTH, seq: 1 }))
+    await until(() => m.container.querySelector('[data-lc-handoff-suggestion]') !== null, 'suggestion never appeared')
+    await click(query(m.container, '[data-lc-handoff-dismiss]'))
+    await flush()
+    await m.update(h(Entry, { sessionId: 's1', health: HEALTH, seq: 2 }))
+    await flush()
+    assert.equal(calls.filter(call => call.body.action === 'suggestion').length, 1)
+    dismissReply.resolve(valueReply(suggestionOf({ active: false, level: 'none', reason: 'dismissed', cooldownRemaining: 7 })))
+    await until(() => calls.filter(call => call.body.action === 'suggestion').length === 2, 'suggestion was queried before the dismiss settled')
+    suggestionReply.resolve(valueReply(suggestionOf()))
+    await until(() => m.container.querySelector('[data-lc-handoff-suggestion]') !== null, 'fresh suggestion never appeared')
+    await m.unmount()
+  })
+
+  test('drops a pending load when another seq change arrives while waiting for dismiss', async () => {
+    const dismissReply = deferred<unknown>()
+    const fresh = deferred<unknown>()
+    let suggestions = 0
+    stubFetch(call => {
+      if (call.body.action === 'dismiss') return dismissReply.promise
+      suggestions += 1
+      return suggestions === 1 ? valueReply(suggestionOf()) : fresh.promise
+    })
+    const m = await mount(h(Entry, { sessionId: 's1', health: HEALTH, seq: 1 }))
+    await until(() => m.container.querySelector('[data-lc-handoff-suggestion]') !== null, 'suggestion never appeared')
+    await click(query(m.container, '[data-lc-handoff-dismiss]'))
+    await flush()
+    await m.update(h(Entry, { sessionId: 's1', health: HEALTH, seq: 2 }))
+    await flush()
+    await m.update(h(Entry, { sessionId: 's1', health: HEALTH, seq: 3 }))
+    await flush()
+    dismissReply.resolve(valueReply(suggestionOf({ active: false, level: 'none', reason: 'dismissed', cooldownRemaining: 7 })))
+    await until(() => suggestions === 2, 'only the latest pending load should query the suggestion')
+    fresh.resolve(valueReply(suggestionOf()))
+    await until(() => m.container.querySelector('[data-lc-handoff-suggestion]') !== null, 'latest suggestion never appeared')
+    await m.unmount()
+  })
+
+  test('hides a suggestion when switching sessions until the new session responds', async () => {
+    const next = deferred<unknown>()
+    stubFetch(call => call.body.sessionId === 's1' ? valueReply(suggestionOf()) : next.promise)
+    const m = await mount(h(Entry, { sessionId: 's1', health: HEALTH, seq: 1 }))
+    await until(() => m.container.querySelector('[data-lc-handoff-suggestion]') !== null, 'suggestion never appeared')
+    await m.update(h(Entry, { sessionId: 's2', health: HEALTH, seq: 1 }))
+    await flush()
+    assert.equal(m.container.querySelector('[data-lc-handoff-suggestion]'), null)
+    next.resolve(valueReply(suggestionOf({ pressurePct: 88 })))
+    await until(() => text(m.container).includes('Context is at 88%'), 'new session suggestion never appeared')
+    await m.unmount()
+  })
+
+  test('hides the suggestion after confirming a handoff without an extra dismiss request', async () => {
+    const calls = stubFetch(call => {
+      if (call.body.action === 'suggestion') return valueReply(suggestionOf())
+      if (call.body.action === 'draft') return valueReply(draftOf())
+      return valueReply(confirmOf())
+    })
+    const m = await mount(h(Entry, { sessionId: 's1', health: HEALTH, seq: 1 }))
+    await until(() => m.container.querySelector('[data-lc-handoff-suggestion]') !== null, 'suggestion never appeared')
+    await openEditor(m)
+    await click(query(document.body, '[data-lc-handoff-confirm]'))
+    await until(() => document.body.querySelector('[data-lc-handoff-message]') !== null, 'result never appeared')
+    assert.equal(m.container.querySelector('[data-lc-handoff-suggestion]'), null)
+    assert.deepEqual(calls.map(call => call.body.action), ['suggestion', 'draft', 'confirm'])
+    await m.unmount()
+  })
+
+  test('keeps the suggestion hidden when confirming with an inactive suggestion', async () => {
+    const calls = stubFetch(call => {
+      if (call.body.action === 'suggestion') return valueReply(suggestionOf({ active: false, level: 'none', reason: 'cooldown', cooldownRemaining: 4 }))
+      if (call.body.action === 'draft') return valueReply(draftOf())
+      return valueReply(confirmOf())
+    })
+    const m = await mount(h(Entry, { sessionId: 's1', health: HEALTH, seq: 1 }))
+    await flush()
+    assert.equal(m.container.querySelector('[data-lc-handoff-suggestion]'), null)
+    await openEditor(m)
+    await click(query(document.body, '[data-lc-handoff-confirm]'))
+    await until(() => document.body.querySelector('[data-lc-handoff-message]') !== null, 'result never appeared')
+    assert.deepEqual(calls.map(call => call.body.action), ['suggestion', 'draft', 'confirm'])
+    await m.unmount()
+  })
+
+  test('drops an in-flight suggestion response that arrives after a confirm', async () => {
+    const late = deferred<unknown>()
+    let suggestions = 0
+    stubFetch(call => {
+      if (call.body.action === 'suggestion') {
+        suggestions += 1
+        return suggestions === 1 ? valueReply(suggestionOf()) : late.promise
+      }
+      if (call.body.action === 'draft') return valueReply(draftOf())
+      return valueReply(confirmOf())
+    })
+    const m = await mount(h(Entry, { sessionId: 's1', health: HEALTH, seq: 1 }))
+    await until(() => m.container.querySelector('[data-lc-handoff-suggestion]') !== null, 'suggestion never appeared')
+    await m.update(h(Entry, { sessionId: 's1', health: HEALTH, seq: 2 }))
+    await flush()
+    await openEditor(m)
+    await click(query(document.body, '[data-lc-handoff-confirm]'))
+    await until(() => document.body.querySelector('[data-lc-handoff-message]') !== null, 'result never appeared')
+    late.resolve(valueReply(suggestionOf()))
+    await flush()
+    assert.equal(m.container.querySelector('[data-lc-handoff-suggestion]'), null)
+    await m.unmount()
+  })
+
+  test('does not wait for another session pending dismiss and keeps its own dismissal', async () => {
+    const dismissA = deferred<unknown>()
+    const dismissB = deferred<unknown>()
+    stubFetch(call => {
+      if (call.body.action === 'dismiss') return call.body.sessionId === 's1' ? dismissA.promise : dismissB.promise
+      return call.body.sessionId === 's1' ? valueReply(suggestionOf()) : valueReply(suggestionOf({ pressurePct: 88 }))
+    })
+    const m = await mount(h(Entry, { sessionId: 's1', health: HEALTH, seq: 1 }))
+    await until(() => m.container.querySelector('[data-lc-handoff-suggestion]') !== null, 'suggestion never appeared')
+    await click(query(m.container, '[data-lc-handoff-dismiss]'))
+    await flush()
+    await m.update(h(Entry, { sessionId: 's2', health: HEALTH, seq: 1 }))
+    await until(() => text(m.container).includes('Context is at 88%'), 'the second session was blocked by the pending dismiss')
+    await click(query(m.container, '[data-lc-handoff-dismiss]'))
+    await flush()
+    dismissA.resolve(valueReply(suggestionOf({ active: false, level: 'none', reason: 'dismissed', cooldownRemaining: 7 })))
+    await flush()
+    assert.equal(m.container.querySelector('[data-lc-handoff-suggestion]'), null)
+    dismissB.resolve(valueReply(suggestionOf({ active: false, level: 'none', reason: 'dismissed', cooldownRemaining: 8 })))
+    await flush()
+    assert.equal(m.container.querySelector('[data-lc-handoff-suggestion]'), null)
+    await m.unmount()
+  })
+
+  test('does not resurrect the old suggestion after switching away and back', async () => {
+    const secondS1 = deferred<unknown>()
+    const s2Reply = deferred<unknown>()
+    let s1Calls = 0
+    stubFetch(call => {
+      if (call.body.sessionId === 's1') {
+        s1Calls += 1
+        return s1Calls === 1 ? valueReply(suggestionOf()) : secondS1.promise
+      }
+      return s2Reply.promise
+    })
+    const m = await mount(h(Entry, { sessionId: 's1', health: HEALTH, seq: 1 }))
+    await until(() => m.container.querySelector('[data-lc-handoff-suggestion]') !== null, 'suggestion never appeared')
+    await m.update(h(Entry, { sessionId: 's2', health: HEALTH, seq: 1 }))
+    await flush()
+    assert.equal(m.container.querySelector('[data-lc-handoff-suggestion]'), null)
+    await m.update(h(Entry, { sessionId: 's1', health: HEALTH, seq: 1 }))
+    await flush()
+    assert.equal(m.container.querySelector('[data-lc-handoff-suggestion]'), null)
+    secondS1.resolve(valueReply(suggestionOf({ pressurePct: 77 })))
+    await until(() => text(m.container).includes('Context is at 77%'), 'the requery for s1 never rendered')
     await m.unmount()
   })
 })

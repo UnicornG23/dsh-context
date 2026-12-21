@@ -1,12 +1,16 @@
 import { createElement as h, useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
 import type { ViewKit } from '../viewkit'
-import { HandoffApiError, fetchHandoffConfirm, fetchHandoffDraft } from '../handoff'
+import { HandoffApiError, fetchHandoffConfirm, fetchHandoffDismiss, fetchHandoffDraft, fetchHandoffSuggestion } from '../handoff'
 import type { HandoffConfirmValue, HandoffDraftValue } from '../../shared/handoff'
+import type { GaugeHealth } from '../../shared/gauge'
+import type { HandoffSuggestionValue } from '../../shared/handoffSuggestion'
 import { useEscapeClose } from './escapeClose'
 
 export interface HandoffEntryProps {
   sessionId?: string
+  health?: GaugeHealth
+  seq?: number | null
 }
 
 interface HandoffFailure {
@@ -24,10 +28,20 @@ function stateLabelOf(t: ViewKit['t'], status: { stale: boolean; exists: boolean
   return status.exists ? t('handoff.status.exists') : t('handoff.status.missing')
 }
 
+function suggestionTextOf(t: ViewKit['t'], suggestion: HandoffSuggestionValue): string {
+  const pct = suggestion.pressurePct === null ? '?' : String(Math.round(suggestion.pressurePct))
+  if (suggestion.reason === 'shrink') return t('handoff.suggestion.shrink', { pct })
+  if (suggestion.level === 'watch') return t('handoff.suggestion.watch', { pct })
+  return t('handoff.suggestion.pressure', { pct })
+}
+
 export function makeHandoffEntry(kit: ViewKit): (props: HandoffEntryProps) => ReactElement | null {
   const { t } = kit
   return function HandoffEntry(props: HandoffEntryProps): ReactElement | null {
     const sessionId = typeof props.sessionId === 'string' && props.sessionId !== '' ? props.sessionId : undefined
+    const hasHealth = props.health !== undefined
+    const healthLevel = props.health?.level
+    const seq = typeof props.seq === 'number' && Number.isFinite(props.seq) ? props.seq : null
     const [open, setOpen] = useState(false)
     const [loading, setLoading] = useState(false)
     const [writing, setWriting] = useState(false)
@@ -36,7 +50,10 @@ export function makeHandoffEntry(kit: ViewKit): (props: HandoffEntryProps) => Re
     const [failure, setFailure] = useState<HandoffFailure | null>(null)
     const [result, setResult] = useState<HandoffConfirmValue | null>(null)
     const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
+    const [suggestionState, setSuggestionState] = useState<{ sessionId: string; value: HandoffSuggestionValue } | null>(null)
     const requestRef = useRef(0)
+    const suggestionRef = useRef(0)
+    const dismissRef = useRef<{ sessionId: string; promise: Promise<void> } | null>(null)
 
     const close = useCallback((): void => {
       requestRef.current += 1
@@ -54,10 +71,47 @@ export function makeHandoffEntry(kit: ViewKit): (props: HandoffEntryProps) => Re
       close()
     }, [sessionId, close])
 
+    useEffect(() => {
+      const request = suggestionRef.current + 1
+      suggestionRef.current = request
+      if (sessionId === undefined || !hasHealth) {
+        setSuggestionState(null)
+        return
+      }
+      const activeSession = sessionId
+      setSuggestionState(current => current !== null && current.sessionId !== activeSession ? null : current)
+      const load = async (): Promise<void> => {
+        const pending = dismissRef.current
+        if (pending !== null && pending.sessionId === activeSession) await pending.promise
+        if (suggestionRef.current !== request) return
+        const next = await fetchHandoffSuggestion(activeSession)
+        if (suggestionRef.current === request) setSuggestionState({ sessionId: activeSession, value: next })
+      }
+      void load().catch(() => {
+        if (suggestionRef.current === request) setSuggestionState(null)
+      })
+    }, [sessionId, hasHealth, healthLevel, seq])
+
     useEscapeClose(open, close)
 
     if (sessionId === undefined) return null
     const id = sessionId
+    const suggestion = suggestionState !== null && suggestionState.sessionId === id ? suggestionState.value : null
+
+    const requestSuggestionDismiss = (target: string): void => {
+      const request = suggestionRef.current + 1
+      suggestionRef.current = request
+      setSuggestionState(null)
+      const pending = fetchHandoffDismiss(target).then(
+        next => { if (suggestionRef.current === request) setSuggestionState({ sessionId: target, value: next }) },
+        () => {},
+      )
+      const entry = { sessionId: target, promise: pending }
+      dismissRef.current = entry
+      void pending.then(() => {
+        if (dismissRef.current === entry) dismissRef.current = null
+      })
+    }
 
     const generate = async (): Promise<void> => {
       const seq = requestRef.current + 1
@@ -93,6 +147,8 @@ export function makeHandoffEntry(kit: ViewKit): (props: HandoffEntryProps) => Re
         if (requestRef.current !== seq) return
         setResult(next)
         setCopyState('idle')
+        suggestionRef.current += 1
+        setSuggestionState(null)
       } catch (err) {
         if (requestRef.current !== seq) return
         setFailure(failureOf(err))
@@ -194,9 +250,19 @@ export function makeHandoffEntry(kit: ViewKit): (props: HandoffEntryProps) => Re
       document.body,
     ) : null
 
+    const suggestionView = suggestion === null || !suggestion.active ? null : (
+      <div className="lc-handoff-suggestion" data-lc-handoff-suggestion={suggestion.level}>
+        <span className="lc-handoff-suggestion-text" role="status">{suggestionTextOf(t, suggestion)}</span>
+        <button type="button" className="lc-handoff-dismiss" data-lc-handoff-dismiss onClick={() => { requestSuggestionDismiss(id) }}>
+          {t('handoff.suggestion.dismiss')}
+        </button>
+      </div>
+    )
+
     return (
       <>
         <button type="button" className="lc-handoff-btn" data-lc-handoff-record onClick={start}>{t('handoff.record')}</button>
+        {suggestionView}
         {modal}
       </>
     )

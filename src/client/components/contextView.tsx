@@ -669,6 +669,7 @@ export function makeContextView(
         hoverKey={hoverCat}
         onHoverKey={handleHoverKey}
         sessionId={typeof sessionId === 'string' ? sessionId : undefined}
+        seq={data.last?.seq ?? requests.at(-1)?.seq ?? null}
       />
     )
     const timelineBase = {

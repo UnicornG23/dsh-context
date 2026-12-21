@@ -905,4 +905,8 @@ export const DICT_EN = {
   'handoff.copied': 'Copied',
   'handoff.copyFailed': 'Copy failed. Select the message and copy it manually.',
   'handoff.archived': 'Previous version archived: {path}',
+  'handoff.suggestion.watch': 'Context is at {pct}%. Consider recording a checkpoint.',
+  'handoff.suggestion.shrink': 'Output is shrinking at {pct}% context. Consider recording a checkpoint.',
+  'handoff.suggestion.pressure': 'Context is at {pct}%. Consider recording a checkpoint soon.',
+  'handoff.suggestion.dismiss': 'Dismiss',
 } satisfies Record<DictKey, string>

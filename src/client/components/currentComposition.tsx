@@ -16,6 +16,7 @@ export interface CurrentCompositionProps {
   hoverKey?: string | null
   onHoverKey?: (key: string | null) => void
   sessionId?: string
+  seq?: number | null
 }
 
 export function makeCurrentComposition(
@@ -66,7 +67,7 @@ export function makeCurrentComposition(
         {props.health === undefined && sessionId === undefined ? null : (
           <div className="lc-handoff-bar" data-lc-handoff-bar>
             {props.health === undefined ? null : <HealthRow health={props.health} />}
-            <HandoffEntry sessionId={sessionId} />
+            <HandoffEntry sessionId={sessionId} health={props.health} seq={props.seq} />
           </div>
         )}
       </div>

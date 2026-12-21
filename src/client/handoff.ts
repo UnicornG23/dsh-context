@@ -8,6 +8,11 @@ import type {
   HandoffStatusName,
   HandoffStatusValue,
 } from '../shared/handoff'
+import type {
+  HandoffSuggestionLevel,
+  HandoffSuggestionReason,
+  HandoffSuggestionValue,
+} from '../shared/handoffSuggestion'
 
 export class HandoffApiError extends Error {
   constructor(
@@ -150,6 +155,52 @@ export function decodeHandoffConfirm(value: unknown): HandoffConfirmValue | null
   }
 }
 
+function suggestionLevelOf(value: unknown): HandoffSuggestionLevel | null {
+  return value === 'none' || value === 'watch' || value === 'handoff' ? value : null
+}
+
+function suggestionReasonOf(value: unknown): HandoffSuggestionReason | null {
+  return value === 'healthy'
+    || value === 'unknown'
+    || value === 'pressure'
+    || value === 'shrink'
+    || value === 'cooldown'
+    || value === 'dismissed'
+    || value === 'unavailable' ? value : null
+}
+
+function suggestionIsConsistentOf(active: boolean, level: HandoffSuggestionLevel, reason: HandoffSuggestionReason): boolean {
+  if (!active) return true
+  if (level === 'none') return false
+  return reason === 'pressure' || reason === 'shrink'
+}
+
+export function decodeHandoffSuggestion(value: unknown): HandoffSuggestionValue | null {
+  const record = asRecord(value)
+  if (record === null
+    || typeof record.active !== 'boolean'
+    || typeof record.seq !== 'number'
+    || !Number.isFinite(record.seq)
+    || typeof record.shrink !== 'boolean'
+    || typeof record.cooldownRemaining !== 'number'
+    || !Number.isFinite(record.cooldownRemaining)) return null
+  const level = suggestionLevelOf(record.level)
+  const reason = suggestionReasonOf(record.reason)
+  const pressure = record.pressurePct ?? null
+  if (level === null || reason === null) return null
+  if (!suggestionIsConsistentOf(record.active, level, reason)) return null
+  if (pressure !== null && (typeof pressure !== 'number' || !Number.isFinite(pressure))) return null
+  return {
+    active: record.active,
+    level,
+    reason,
+    seq: record.seq,
+    pressurePct: pressure,
+    shrink: record.shrink,
+    cooldownRemaining: record.cooldownRemaining,
+  }
+}
+
 export async function fetchHandoffStatus(sessionId: string, expectedHash?: string | null): Promise<HandoffStatusValue> {
   const envelope = await postHandoff({ action: 'status', sessionId, ...expectedHash === undefined ? {} : { expectedHash } })
   const value = decodeHandoffStatus(envelope.value)
@@ -172,5 +223,19 @@ export async function fetchHandoffConfirm(input: {
   const envelope = await postHandoff({ action: 'confirm', ...input })
   const value = decodeHandoffConfirm(envelope.value)
   if (value === null) throw malformedOf('confirm')
+  return value
+}
+
+export async function fetchHandoffSuggestion(sessionId: string): Promise<HandoffSuggestionValue> {
+  const envelope = await postHandoff({ action: 'suggestion', sessionId })
+  const value = decodeHandoffSuggestion(envelope.value)
+  if (value === null) throw malformedOf('suggestion')
+  return value
+}
+
+export async function fetchHandoffDismiss(sessionId: string): Promise<HandoffSuggestionValue> {
+  const envelope = await postHandoff({ action: 'dismiss', sessionId })
+  const value = decodeHandoffSuggestion(envelope.value)
+  if (value === null) throw malformedOf('dismiss')
   return value
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, test, vi } from 'vitest'
-import { isWatchUrl } from '../helpers/fetch'
+import { isHandoffUrl, isWatchUrl } from '../helpers/fetch'
 import { makeContextSection } from '../../../src/client/components/contextPanel'
 import { makeKit, click, domRect, flush, focus, hover, mount, query, queryAll, text, unhover, until, assertArrayIncludesAll, assertElementCount, assertElementMissing, assertElementText, assertElementTexts, textOfElement, textsOfElements, assertElementHasClasses, assertElementAttribute } from '../helpers/kit'
 import { TestClientCtx, asClientCtx } from '../helpers/harness'
@@ -403,7 +403,7 @@ describe('ContextSection', () => {
         ],
       },
     })
-    vi.stubGlobal('fetch', async (input: unknown) => isWatchUrl(input) ? fetchOk(null) : fetchOk({
+    vi.stubGlobal('fetch', async (input: unknown) => isWatchUrl(input) || isHandoffUrl(input) ? fetchOk(null) : fetchOk({
       rev: 5,
       live: true,
       parts: {
@@ -441,7 +441,7 @@ describe('ContextSection', () => {
     let releaseNext: ((value: unknown) => void) | undefined
     const bodies: Record<string, unknown>[] = []
     vi.stubGlobal('fetch', (input: unknown, init?: { body?: string }) => {
-      if (isWatchUrl(input)) return Promise.resolve(fetchOk(null))
+      if (isWatchUrl(input) || isHandoffUrl(input)) return Promise.resolve(fetchOk(null))
       bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
       return new Promise(resolve => {
         if (release === undefined) release = resolve
@@ -488,7 +488,7 @@ describe('ContextSection', () => {
     const rows = [request(1), request(3, { step: 2, user: 310, assistant: 410, total: 1220 })]
     let calls = 0
     vi.stubGlobal('fetch', async (input: unknown) => {
-      if (isWatchUrl(input)) return fetchOk(null)
+      if (isWatchUrl(input) || isHandoffUrl(input)) return fetchOk(null)
       calls += 1
       if (calls === 1) return fetchOk(null)
       if (calls === 2) return fetchOk({ rev: 1, live: true, parts: { recent: { requests: [], events: [] } } })
@@ -505,7 +505,7 @@ describe('ContextSection', () => {
     const rows = [request(1), request(3, { step: 2, user: 310, assistant: 410, total: 1220 })]
     let calls = 0
     vi.stubGlobal('fetch', async (input: unknown) => {
-      if (isWatchUrl(input)) return fetchOk(null)
+      if (isWatchUrl(input) || isHandoffUrl(input)) return fetchOk(null)
       calls += 1
       if (calls === 1) return fetchOk({ rev: 1, live: true, parts: { recent: { requests: [request(1)], events: [] } } })
       return fetchOk({ rev: 1, live: true, parts: { recent: { requests: rows, events: [] } } })
@@ -520,7 +520,7 @@ describe('ContextSection', () => {
   test('a failed read stops after its retries and leaves the composition without a chart', async () => {
     let calls = 0
     vi.stubGlobal('fetch', async (input: unknown) => {
-      if (isWatchUrl(input)) return fetchOk(null)
+      if (isWatchUrl(input) || isHandoffUrl(input)) return fetchOk(null)
       calls += 1
       throw new Error('offline')
     })
@@ -542,7 +542,7 @@ describe('ContextSection', () => {
     }))
     let calls = 0
     vi.stubGlobal('fetch', async (input: unknown) => {
-      if (isWatchUrl(input)) return fetchOk(null)
+      if (isWatchUrl(input) || isHandoffUrl(input)) return fetchOk(null)
       calls += 1
       if (calls === 1) return fetchOk({ rev: 1, live: true, parts: { recent: { requests: rows, events: [] } } })
       throw new Error('offline')
@@ -564,7 +564,7 @@ describe('ContextSection', () => {
     let release: ((value: unknown) => void) | undefined
     let calls = 0
     vi.stubGlobal('fetch', (input: unknown) => {
-      if (isWatchUrl(input)) return Promise.resolve(fetchOk(null))
+      if (isWatchUrl(input) || isHandoffUrl(input)) return Promise.resolve(fetchOk(null))
       calls += 1
       return new Promise(resolve => { release = resolve })
     })
@@ -592,7 +592,7 @@ describe('ContextSection', () => {
     const signals: AbortSignal[] = []
     let release: ((value: unknown) => void) | undefined
     vi.stubGlobal('fetch', (input: unknown, init?: { signal?: AbortSignal }) => {
-      if (isWatchUrl(input)) return Promise.resolve(fetchOk(null))
+      if (isWatchUrl(input) || isHandoffUrl(input)) return Promise.resolve(fetchOk(null))
       if (init?.signal !== undefined) signals.push(init.signal)
       return new Promise(resolve => { release = resolve })
     })
@@ -606,7 +606,7 @@ describe('ContextSection', () => {
 
     let calls = 0
     vi.stubGlobal('fetch', async (input: unknown) => {
-      if (isWatchUrl(input)) return fetchOk(null)
+      if (isWatchUrl(input) || isHandoffUrl(input)) return fetchOk(null)
       calls += 1
       return fetchOk(null)
     })

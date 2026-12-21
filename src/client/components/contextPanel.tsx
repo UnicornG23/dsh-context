@@ -339,7 +339,7 @@ export function makeContextSection(ctx: ClientCtx, kit: ViewKit): (props: Contex
             />
             <div className="lc-handoff-bar" data-lc-handoff-bar>
               <HealthRow health={health} />
-              <HandoffEntry sessionId={sessionId !== '' ? sessionId : undefined} />
+              <HandoffEntry sessionId={sessionId !== '' ? sessionId : undefined} health={health} seq={series.seq} />
             </div>
             <button type="button" className="lc-psec-steps" title={t('timeline.title')} onClick={openView('timeline')}>
               <span className="lc-psec-steps-label">{t('gran.delta')}</span>

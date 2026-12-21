@@ -156,6 +156,7 @@ export function makeContextModal(
                     hoverKey={hoverCat}
                     onHoverKey={setHoverCat}
                     sessionId={sessionId !== '' ? sessionId : undefined}
+                    seq={data.last?.seq ?? data.requests.at(-1)?.seq ?? null}
                   />
                   <ContextBrowser
                     data={data}

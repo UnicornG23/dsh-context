@@ -6,9 +6,12 @@ import {
   decodeHandoffConfirm,
   decodeHandoffDraft,
   decodeHandoffStatus,
+  decodeHandoffSuggestion,
   fetchHandoffConfirm,
   fetchHandoffDraft,
+  fetchHandoffDismiss,
   fetchHandoffStatus,
+  fetchHandoffSuggestion,
 } from '../../src/client/handoff'
 import type { HandoffFrontMatter } from '../../src/shared/handoff'
 
@@ -242,6 +245,74 @@ describe('handoff API client', () => {
       const failure = apiError(error)
       assert.equal(failure.code, 'network')
       assert.equal(failure.message, 'refused')
+      return true
+    })
+  })
+})
+
+const SUGGESTION = {
+  active: true,
+  level: 'handoff',
+  reason: 'shrink',
+  seq: 12,
+  pressurePct: 72.5,
+  shrink: true,
+  cooldownRemaining: 0,
+}
+
+describe('handoff suggestion wire', () => {
+  test('decodes valid suggestions and tolerates a missing pressure', () => {
+    assert.equal(decodeHandoffSuggestion(null), null)
+    assert.deepEqual(decodeHandoffSuggestion(SUGGESTION), SUGGESTION)
+    const sparse = decodeHandoffSuggestion({ ...SUGGESTION, pressurePct: null })
+    assert.equal(sparse?.pressurePct, null)
+    assert.equal(decodeHandoffSuggestion({ ...SUGGESTION, pressurePct: undefined })?.pressurePct, null)
+    for (const level of ['none', 'watch', 'handoff'])
+      assert.equal(decodeHandoffSuggestion({ ...SUGGESTION, level, active: false })?.level, level)
+    assert.equal(decodeHandoffSuggestion({ ...SUGGESTION, level: 'watch', reason: 'pressure' })?.level, 'watch')
+    assert.equal(decodeHandoffSuggestion({ ...SUGGESTION, level: 'handoff', reason: 'pressure' })?.level, 'handoff')
+    for (const reason of ['healthy', 'unknown', 'pressure', 'shrink', 'cooldown', 'dismissed', 'unavailable'])
+      assert.equal(decodeHandoffSuggestion({ ...SUGGESTION, reason, active: false })?.reason, reason)
+  })
+
+  test('rejects malformed suggestion shapes', () => {
+    for (const key of ['active', 'seq', 'shrink', 'cooldownRemaining'])
+      assert.equal(decodeHandoffSuggestion(without(SUGGESTION, key)), null, key)
+    assert.equal(decodeHandoffSuggestion({ ...SUGGESTION, active: 'yes' }), null)
+    assert.equal(decodeHandoffSuggestion({ ...SUGGESTION, seq: '12' }), null)
+    assert.equal(decodeHandoffSuggestion({ ...SUGGESTION, seq: Number.NaN }), null)
+    assert.equal(decodeHandoffSuggestion({ ...SUGGESTION, shrink: 1 }), null)
+    assert.equal(decodeHandoffSuggestion({ ...SUGGESTION, cooldownRemaining: '0' }), null)
+    assert.equal(decodeHandoffSuggestion({ ...SUGGESTION, cooldownRemaining: Number.POSITIVE_INFINITY }), null)
+    assert.equal(decodeHandoffSuggestion({ ...SUGGESTION, level: 'high' }), null)
+    assert.equal(decodeHandoffSuggestion({ ...SUGGESTION, reason: 'other' }), null)
+    assert.equal(decodeHandoffSuggestion({ ...SUGGESTION, pressurePct: '72' }), null)
+    assert.equal(decodeHandoffSuggestion({ ...SUGGESTION, pressurePct: Number.NaN }), null)
+    assert.equal(decodeHandoffSuggestion({ ...SUGGESTION, active: true, level: 'none' }), null)
+    assert.equal(decodeHandoffSuggestion({ ...SUGGESTION, active: true, reason: 'healthy' }), null)
+    assert.equal(decodeHandoffSuggestion({ ...SUGGESTION, active: true, reason: 'dismissed' }), null)
+  })
+
+  test('fetches and dismisses suggestions through the handoff route', async () => {
+    const calls = stubFetch(call => valueReply(call.body.action === 'dismiss' ? { ...SUGGESTION, active: false, reason: 'dismissed', cooldownRemaining: 8 } : SUGGESTION))
+    assert.deepEqual(await fetchHandoffSuggestion('sess-1'), SUGGESTION)
+    assert.deepEqual(calls[0].body, { action: 'suggestion', sessionId: 'sess-1' })
+    const dismissed = await fetchHandoffDismiss('sess-1')
+    assert.equal(dismissed.active, false)
+    assert.equal(dismissed.reason, 'dismissed')
+    assert.deepEqual(calls[1].body, { action: 'dismiss', sessionId: 'sess-1' })
+  })
+
+  test('throws malformed-value errors for suggestion actions', async () => {
+    stubFetch(() => valueReply({ nope: true }))
+    await assert.rejects(fetchHandoffSuggestion('s'), (error: unknown) => {
+      const failure = apiError(error)
+      assert.equal(failure.code, 'dsh-context/handoff-response')
+      assert.match(failure.message, /malformed suggestion data/)
+      return true
+    })
+    await assert.rejects(fetchHandoffDismiss('s'), (error: unknown) => {
+      assert.match(apiError(error).message, /malformed dismiss data/)
       return true
     })
   })

@@ -12,6 +12,10 @@ export function isWatchUrl(input: unknown): boolean {
   return String(input).endsWith('api/dsh-context/watch')
 }
 
+export function isHandoffUrl(input: unknown): boolean {
+  return String(input).endsWith('api/dsh-context/handoff')
+}
+
 type FetchHandler = (call: FetchCall, index: number) => unknown
 
 interface JsonReply<T = unknown> {
