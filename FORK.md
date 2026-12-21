@@ -93,6 +93,45 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
     gate the UI feed flags 85 steps (0.3%; 773 watch, 85 handoff); with the host's
     text-bearing filter, 31 shrink flags and 22 event triggers remain. Thresholds and the
     8-seq cooldown are still constants.
+- **Handoff suggestions (M2, 2026-12-21)**:
+  - Shared `src/shared/handoffSuggestion.ts` models the suggestion lifecycle:
+    watch/handoff health activates a suggestion, an active suggestion follows the health
+    level without refreshing its seq, healthy/unknown clears it, and a dismissed or
+    cooldown memory suppresses new suggestions until `seq - lastSeq >= 8`
+    (`HANDOFF_SUGGESTION_COOLDOWN_SEQS`). The host reading is the same text-filtered
+    `gaugeReadingOf` output used by `context_gauge`, so tool-only and interrupted steps
+    do not count toward output shrink.
+  - Host `POST /api/dsh-context/handoff` gains `suggestion` and `dismiss` actions. They
+    read the live session from the `sessions` service, skip `subagent`-origin sessions,
+    read pressure through `tokenMeter` and `ctx.sessionProjections`, and keep per-session
+    memory in a 64-entry map. Missing, broken, or seq-less sources return an unavailable
+    value instead of an error. Dismiss is idempotent: it only starts a cooldown from an
+    active memory, so repeated dismissals and multiple surfaces do not extend it.
+    Confirming a handoff records the same cooldown on the host for that session. Memory
+    is process-local and starts fresh after a plugin reload.
+  - Client `HandoffEntry` takes optional `health` and `seq` props. When `health` is
+    supplied it queries the host suggestion on every session/health-level/seq change
+    (the host reading decides whether a suggestion shows; the client health level is not
+    a gate). An active suggestion renders as a non-blocking strip below the health row
+    with wording for pressure, shrink, and handoff, plus a Dismiss action. Dismiss is
+    optimistic and silent on failure, and a suggestion query for the same session waits
+    for an in-flight dismiss so an older request cannot resurrect an ignored suggestion.
+    Suggestion results carry their session id, so switching sessions hides the previous
+    suggestion immediately and switching away clears it, and stale responses or failures
+    are dropped. Confirming a handoff hides the strip and invalidates in-flight queries;
+    the host has already recorded the cooldown. The compact panel, full
+    Context tab, and `/context` modal pass the health level and latest seq; 8 locales
+    cover the new strings. The strip wraps under the health row at narrow widths.
+  - Known limitation: the health light itself still renders the panel-derived
+    `contextHealthOf` reading (M1 behavior), while suggestion activation uses the
+    text-filtered host gauge. When the two readings disagree, the suggestion strip
+    follows the host reading; the light color is not changed by this milestone.
+  - Tests: `tests/shared/handoffSuggestion.spec.ts` plus additions in
+    `tests/host/handoff.spec.ts`, `tests/client/handoff.spec.ts`, and
+    `tests/client/components/handoff.spec.ts`.
+  - Not included yet: model-facing handoff wording (the `[gauge]` hint stays neutral),
+    configurable cooldown/thresholds (M3), persistence of suggestion memory across
+    plugin reloads, and compaction / goal / todo triggers.
 - **Manual HANDOFF flow (M1, 2026-12-21)**:
   - Shared protocol `src/shared/handoff.ts`: front matter and nine English sections
     (`Goal`, `State`, `Done`, `Verified`, `Decisions`, `Blockers & Assumptions`,
@@ -112,8 +151,8 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
     Current Context card, and the `/context` modal; an editable draft modal with
     regenerate/cancel/confirm, validation and conflict errors, and a copyable
     new-session message after success; 8 locales.
-  - Limits: optional read-only handoff tool, automatic new-session creation, M2
-    suggestion triggers, `MEMORY.md`, RAGFlow, 10-session offline replay, and the real
+  - Limits: optional read-only handoff tool, automatic new-session creation,
+    `MEMORY.md`, RAGFlow, 10-session offline replay, and the real
     handoff drill are still pending. `status.stale` compares only a caller-supplied
     expected hash; drafts report `stale: false`.
 - **Review fixes**: listener cleanup on injected-service reloads, pre-step messages via
@@ -136,9 +175,10 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
   `tests/client/handoff.spec.ts`, `tests/client/components/handoff.spec.ts`, plus updates
   to config, settings, and context panel specs. Compatibility notes for these additions
   are in `docs/compatibility.md`.
-- **Not included yet**: `MEMORY.md`, M2 automatic suggestion triggers, the optional
-  read-only handoff tool, auto new-session creation, RAGFlow adapter, configurable
-  thresholds, and live mode-switching / event-trigger / first handoff-drill confirmation.
+- **Not included yet**: `MEMORY.md`, the optional read-only handoff tool, auto new-session
+  creation, RAGFlow adapter, configurable thresholds/cooldown, suggestion-memory
+  persistence, compaction / goal / todo triggers, and live mode-switching /
+  event-trigger / first handoff-drill confirmation.
 
 ## Local verification notes (2026-12-21)
 
@@ -163,6 +203,8 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
 - [x] health light / output-shrink signal (compact card, full Context tab, /context modal)
 - [x] manual HANDOFF flow (M1): record button, editable draft/confirm, atomic HANDOFF.md
   write + archive, first-session message copy
-- [ ] HANDOFF M1 wrap-up / M2: live handoff drill, 10-session replay, optional read-only
-  tool, auto new session, automatic suggestions, MEMORY.md
+- [x] HANDOFF M2 suggestions: health-light / output-shrink triggers, 8-seq cooldown,
+  dismiss, and live-session text-filtered readings
+- [ ] HANDOFF M1/M2 wrap-up: live handoff drill, 10-session replay, optional read-only
+  tool, auto new session, MEMORY.md, suggestion-memory persistence, and live reload check
 - [ ] RAGFlow adapter
