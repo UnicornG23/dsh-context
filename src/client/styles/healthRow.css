@@ -1,0 +1,10 @@
+.lc-health { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--dsw-alias-label-tertiary); font-size: 11px; line-height: 16px; }
+.lc-card .lc-health { margin-top: 8px; }
+.lc-health-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--dsw-alias-label-tertiary); }
+.lc-health-healthy .lc-health-dot { background: var(--dsw-alias-state-success-primary, var(--color-green-500)); }
+.lc-health-watch { color: var(--dsw-alias-label-secondary); }
+.lc-health-watch .lc-health-dot { background: var(--color-amber-500); }
+.lc-health-handoff { color: var(--dsw-alias-label-primary); }
+.lc-health-handoff .lc-health-dot { background: var(--dsw-alias-state-error-primary, var(--color-red-500)); }
+.lc-health-label { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.lc-health-hint { flex: none; margin-left: auto; color: var(--dsw-alias-label-tertiary); font-size: 10px; white-space: nowrap; }

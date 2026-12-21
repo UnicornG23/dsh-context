@@ -1,14 +1,17 @@
 import { type ReactElement } from 'react'
 import type { Headline } from '../headline'
 import type { ViewKit } from '../viewkit'
+import type { GaugeHealth } from '../../shared/gauge'
 import { IconGauge } from '../primitives'
 import type { StackedBarProps, LegendProps } from './stackedBar'
+import { makeHealthRow } from './healthRow'
 
 type LegendFn = (props: LegendProps) => ReactElement
 
 export interface CurrentCompositionProps {
   head: Headline
   subtitle?: string
+  health?: GaugeHealth
   hoverKey?: string | null
   onHoverKey?: (key: string | null) => void
 }
@@ -19,6 +22,7 @@ export function makeCurrentComposition(
   Legend: LegendFn,
 ): (props: CurrentCompositionProps) => ReactElement {
   const { t, fmt } = kit
+  const HealthRow = makeHealthRow(kit)
   return function CurrentComposition(props: CurrentCompositionProps): ReactElement {
     const head = props.head
     return (
@@ -55,6 +59,7 @@ export function makeCurrentComposition(
           reserve={head.reserve}
         />
         <Legend parts={head.parts} hoverKey={props.hoverKey} onHoverKey={props.onHoverKey} />
+        {props.health === undefined ? null : <HealthRow health={props.health} />}
       </div>
     )
   }

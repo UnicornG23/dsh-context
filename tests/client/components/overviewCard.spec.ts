@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { describe, test, afterEach, vi } from 'vitest'
 import { makeOverviewCard, type OverviewCardRow } from '../../../src/client/components/overviewCard'
 import { DICT_EN } from '../../../src/client/i18n'
-import { assertElementHasClasses, assertElementCount, assertElementExists, assertElementText, assertElementTexts, assertTextIncludesAll, textOfElement, textsOfElements, click, makeKit, mount, query, queryAll, text, flush, hover, unhover, statRows } from '../helpers/kit'
+import { assertElementAttribute, assertElementHasClasses, assertElementCount, assertElementExists, assertElementText, assertElementTexts, assertTextIncludesAll, textOfElement, textsOfElements, click, makeKit, mount, query, queryAll, text, flush, hover, unhover, statRows } from '../helpers/kit'
 import { rowOf } from './statsFixtures'
 import { makeOverviewSkills, skillColorOf } from '../../../src/client/components/overviewSkills'
 import { setSkillCopier } from '../../../src/client/skills'
@@ -18,6 +18,7 @@ import { makeOverviewTokens } from '../../../src/client/components/overviewToken
 import { makeCurrentComposition } from '../../../src/client/components/currentComposition'
 import { makeLegend, makeStackedBar } from '../../../src/client/components/stackedBar'
 import { type Headline } from '../../../src/client/headline'
+import type { GaugeHealth } from '../../../src/shared/gauge'
 
 describe('overviewCard', () => {
 
@@ -766,6 +767,10 @@ function headOf(over: Partial<Headline> = {}): Headline {
   return { tokens: 5000, pct: null, parts: PARTS, ...over }
 }
 
+function healthOf(level: GaugeHealth['level']): GaugeHealth {
+  return { level, pressurePct: 70, shrink: false, baseline: null, recent: [] }
+}
+
 describe('CurrentComposition header', () => {
   test('windowed head: tokens/window figure, used percentage, reserve masks, subtitle', async () => {
     const m = await mount(h(CurrentComposition, {
@@ -801,6 +806,21 @@ describe('CurrentComposition header', () => {
     assertElementCount(m.container, '.lc-card-sub', 0)
     assertElementCount(m.container, '.lc-reserve', 0)
     assert.ok(text(m.container).includes('tokens (estimated)'))
+    await m.unmount()
+  })
+
+  test('shows the shared health light under the legend', async () => {
+    const m = await mount(h(CurrentComposition, { head: headOf(), health: healthOf('watch') }))
+    assertElementAttribute(m.container, '.lc-health', 'data-lc-health', 'watch')
+    assertElementText(m.container, '.lc-health-label', DICT_EN['health.watch'])
+    assertElementText(m.container, '.lc-health-hint', DICT_EN['health.checkpoint'])
+    await m.update(h(CurrentComposition, { head: headOf(), health: healthOf('healthy') }))
+    assertElementAttribute(m.container, '.lc-health', 'data-lc-health', 'healthy')
+    assertElementCount(m.container, '.lc-health-hint', 0)
+    await m.update(h(CurrentComposition, { head: headOf(), health: healthOf('handoff') }))
+    assertElementText(m.container, '.lc-health-label', DICT_EN['health.handoff'])
+    await m.update(h(CurrentComposition, { head: headOf(), health: healthOf('unknown') }))
+    assertElementCount(m.container, '.lc-health', 0)
     await m.unmount()
   })
 })

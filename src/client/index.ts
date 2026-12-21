@@ -50,6 +50,7 @@ import './styles/pulse.css'
 import './styles/pulseFiles.css'
 import './styles/overview.css'
 import './styles/contextPanel.css'
+import './styles/healthRow.css'
 import './styles/dateRange.css'
 import './styles/recom.css'
 

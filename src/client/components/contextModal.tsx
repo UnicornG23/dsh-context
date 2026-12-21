@@ -4,6 +4,7 @@ import { providerModelLabelOf } from '../agentTree'
 import { makeAttachmentOpener } from '../attachmentSource'
 import { measureDock } from '../dockMeasure'
 import { headlineOf } from '../headline'
+import { contextHealthOf } from '../contextHealth'
 import { modalStoreOf, takePendingConsume } from '../modalStore'
 import {
   contextBreakdownOf, contextPressureOf, conversationNodesOf, headersOf, imageLoaderOf,
@@ -130,6 +131,7 @@ export function makeContextModal(
     }, [])
 
     const head = headlineOf(data, pressure, breakdown)
+    const health = contextHealthOf(head.pct, data.requests)
     const subtitle = providerModelLabelOf(data.provider, data.model, data.reasoningEffort)
 
     return (
@@ -149,6 +151,7 @@ export function makeContextModal(
                 <div className="lc-modal-body">
                   <CurrentComposition
                     head={head}
+                    health={health}
                     subtitle={subtitle}
                     hoverKey={hoverCat}
                     onHoverKey={setHoverCat}

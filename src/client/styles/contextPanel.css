@@ -81,12 +81,3 @@
 .lc-psec-view { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; color: var(--dsw-alias-label-secondary); font: inherit; white-space: nowrap; }
 .lc-psec-steps:hover .lc-psec-view { color: var(--dsw-alias-label-primary); }
 .lc-psec-current:focus-visible, .lc-psec-steps:focus-visible, .lc-psec-link:focus-visible, .lc-psec-fold:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }
-.lc-psec-health { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--dsw-alias-label-tertiary); font-size: 11px; line-height: 16px; }
-.lc-psec-health-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--dsw-alias-label-tertiary); }
-.lc-psec-health-healthy .lc-psec-health-dot { background: var(--dsw-alias-state-success-primary, var(--color-green-500)); }
-.lc-psec-health-watch { color: var(--dsw-alias-label-secondary); }
-.lc-psec-health-watch .lc-psec-health-dot { background: var(--color-amber-500); }
-.lc-psec-health-handoff { color: var(--dsw-alias-label-primary); }
-.lc-psec-health-handoff .lc-psec-health-dot { background: var(--dsw-alias-state-error-primary, var(--color-red-500)); }
-.lc-psec-health-label { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.lc-psec-health-hint { flex: none; margin-left: auto; color: var(--dsw-alias-label-tertiary); font-size: 10px; white-space: nowrap; }

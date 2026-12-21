@@ -3,6 +3,7 @@ import type { Category, ContextEventRecord, RequestRecord, SurfaceNode, Timeline
 import { TimelineReserved } from './timelineReserved'
 import { briefNodes, briefOf } from '../../shared/brief'
 import { headlineOf } from '../headline'
+import { contextHealthOf } from '../contextHealth'
 import {
   conversationBySeqOf, conversationNodesOf, headersOf, imageLoaderOf, projectionOf,
   seatKeyOf, seatOf, sessionAddressOf, unsupportedOf,
@@ -642,6 +643,7 @@ export function makeContextView(
     const spansReserved = source.detailState !== 'legacy' && source.detailState !== 'failed' && data.spans === undefined
     const token = useTokenWindow(sessionId, data, source.detailState, counts.steps, usage, breakdown)
     const head = headlineOf(data, pressure, breakdown)
+    const health = contextHealthOf(head.pct, requests)
 
     let activeTurn: number | null = hoverTurn
     if (activeTurn === null && hoveredSeq !== null)
@@ -662,6 +664,7 @@ export function makeContextView(
     const compositionCard = (
       <CurrentComposition
         head={head}
+        health={health}
         subtitle={subtitle}
         hoverKey={hoverCat}
         onHoverKey={handleHoverKey}
