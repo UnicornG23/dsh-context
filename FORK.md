@@ -75,8 +75,11 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
     the agent loop places them at the tail; the system prompt and history are never
     rewritten.
 - **Human-facing health light**:
-  - Shared pure helpers `src/shared/gauge.ts::computeGaugeHealth` and `occupancyOf`; a
-    status row in the Context panel under the composition bar.
+  - Shared pure helpers `src/shared/gauge.ts::computeGaugeHealth` and `occupancyOf`; the
+    same `HealthRow` component (`src/client/components/healthRow.tsx`) is rendered in the
+    compact Context panel, the full Context tab's Current Context card (via
+    `CurrentComposition`), and the `/context` modal, fed by `contextHealthOf` over the last
+    21 requests.
   - Levels: watch at 60%+ pressure ("Context high"), handoff at 80%+ pressure or shrink
     at 60%+ pressure ("Consider handoff"). Output shrink = last 2 outputs at most 50% of
     the median of up to 8 prior outputs (baseline >= 60 tokens), counted only at 60%+
@@ -99,15 +102,18 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
   real `context_gauge` call returned `healthy`, `45.5%` pressure, `99%` session cache hit,
   and `417, 262` recent outputs vs a `1905` baseline. The host log reported
   `Plugin enable dsh-context: applied` and completed projection backfill for 279 sessions.
-  UI rendering, mode switching, and event-mode triggers still need a real-session check.
+  The user's screenshot confirmed the full Context dashboard and the compact Context
+  card's green health light render. The same row is now also rendered by
+  `CurrentComposition` (full Context tab and `/context` modal); mode switching and
+  event-mode triggers still need a real-session check.
   The renderer log had repeated React #185 subscriber errors since long before this
   install, so they are not specific to this fork.
 - **Tests**: `tests/shared/gauge.spec.ts`, `tests/host/agentSignal.spec.ts`, plus updates
   to config, settings, and context panel specs. Compatibility notes for these additions
   are in `docs/compatibility.md`.
 - **Not included yet**: checkpoint protocol (`MEMORY.md` / `HANDOFF.md`), RAGFlow adapter,
-  a UI action to record a checkpoint, configurable thresholds, and live UI rendering /
-  mode-switching / event-trigger confirmation.
+  a UI action to record a checkpoint, configurable thresholds, and live mode-switching /
+  event-trigger confirmation.
 
 ## Local verification notes (2026-12-21)
 
@@ -117,7 +123,7 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
   dependencies were installed with `pnpm install --no-frozen-lockfile --ignore-scripts`,
   and `package.json` / `pnpm-lock.yaml` were restored afterwards.
 - `pnpm run build` succeeds with tsdown (`lib/index.js`, `lib/client.js`).
-- Full vitest suite: 150 files, 3462 passed, 140 skipped. Full coverage: 269 files at
+- Full vitest suite: 150 files, 3463 passed, 140 skipped. Full coverage: 271 files at
   100% per file (statements, branches, functions, lines).
 - Bun 1.5.0 was fetched into `.tmp` only for verification and added to PATH:
   `bun lint`, `bun check --no-script -p tsconfig.tests.json --incremental`, and the
@@ -129,6 +135,6 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
 - [x] fork imported, dependencies installed for local verification
 - [x] build, lint, typecheck, and full tests pass; coverage is 100% per file
 - [x] `agentSignal` config + settings UI
-- [x] health light / output-shrink signal
+- [x] health light / output-shrink signal (compact card, full Context tab, /context modal)
 - [ ] checkpoint protocol
 - [ ] RAGFlow adapter
