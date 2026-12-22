@@ -92,13 +92,14 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
     flags were 2,573/28,568 (~9%), 83% on steps with no text output. After the 60% pressure
     gate the UI feed flags 85 steps (0.3%; 773 watch, 85 handoff); with the host's
     text-bearing filter, 31 shrink flags and 22 event triggers remain. Thresholds and the
-    8-seq cooldown are still constants.
+    8-seq cooldown were constants at this point (configurable since 2026-12-22; see below).
 - **Handoff suggestions (M2, 2026-12-21)**:
   - Shared `src/shared/handoffSuggestion.ts` models the suggestion lifecycle:
     watch/handoff health activates a suggestion, an active suggestion follows the health
     level without refreshing its seq, healthy/unknown clears it, and a dismissed or
-    cooldown memory suppresses new suggestions until `seq - lastSeq >= 8`
-    (`HANDOFF_SUGGESTION_COOLDOWN_SEQS`). The host reading is the same text-filtered
+    cooldown memory suppresses new suggestions until `seq - lastSeq >= cooldown`
+    (8 by default via `HANDOFF_SUGGESTION_COOLDOWN_SEQS`, configurable via
+    `gaugeSuggestionCooldownSeqs`). The host reading is the same text-filtered
     `gaugeReadingOf` output used by `context_gauge`, so tool-only and interrupted steps
     do not count toward output shrink.
   - Host `POST /api/dsh-context/handoff` gains `suggestion` and `dismiss` actions. They
@@ -130,8 +131,8 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
     `tests/host/handoff.spec.ts`, `tests/client/handoff.spec.ts`, and
     `tests/client/components/handoff.spec.ts`.
   - Not included yet: model-facing handoff wording (the `[gauge]` hint stays neutral),
-    configurable cooldown/thresholds (M3), persistence of suggestion memory across
-    plugin reloads, and compaction / goal / todo triggers.
+    persistence of suggestion memory across plugin reloads, and compaction / goal /
+    todo triggers.
 - **Read-only `context_handoff` tool (M1 wrap-up, 2026-12-22)**:
   - `src/host/handoffTool.ts` registers a second read-only model tool,
     `context_handoff`, alongside `context_gauge` whenever `agentSignal` is not `off`; it
@@ -200,9 +201,8 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
   to config, settings, and context panel specs. Compatibility notes for these additions
   are in `docs/compatibility.md`.
 - **Not included yet**: `MEMORY.md`, auto new-session creation, RAGFlow adapter,
-  configurable thresholds/cooldown, suggestion-memory persistence, compaction / goal /
-  todo triggers, session-start handoff hash recording, and live mode-switching /
-  event-trigger checks.
+  suggestion-memory persistence, compaction / goal / todo triggers, session-start
+  handoff hash recording, and live mode-switching / event-trigger checks.
 - **10-session replay of handoff suggestions (M2 wrap-up, 2026-12-22)**:
   - Method: replayed 10 main sessions from the local v4 session store (41,677 events,
     5,138 assistant steps, 1,551 text-bearing steps, 897 user messages). `pressurePct`
@@ -229,6 +229,29 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
   - Limit: pressure is rebuilt from provider usage plus the fork fold, not from the
     persisted DSH projection cache; suggestions were queried after every seq without UI
     batching; handoff writes and `context_handoff` staleness were not exercised.
+- **Configurable gauge thresholds and cooldowns (M2 wrap-up, 2026-12-22)**:
+  - New volatile plugin config fields with defaults: `gaugeWatchPressure` (1–99, default
+    60), `gaugeHandoffPressure` (2–100, default 80), `gaugeSuggestionCooldownSeqs`
+    (0–10000, default 8), and `gaugeEventCooldownSeqs` (0–10000, default 8).
+    `src/shared/gaugeConfig.ts` reads plain or volatile refs, rounds and clamps values,
+    and keeps the handoff threshold at least one point above watch; `gaugeThresholdsOf`
+    maps them onto `GaugeThresholds` (the shrink ratio, minimum baseline, streak, and
+    baseline window stay constants).
+  - Host: `gaugeReadingOf`/`gaugeReadingText`, the `context_gauge` tool, the
+    `event-opt-in` pre-step hint, and the handoff suggestion route read the config on
+    every call, so changes apply live; the suggestion cooldown uses
+    `gaugeSuggestionCooldownSeqs` and the event hint uses `gaugeEventCooldownSeqs`. The
+    configured watch threshold is also the pressure gate for output-shrink detection and
+    the `event-opt-in` hint (previously the fixed 60% constant); defaults are unchanged.
+  - Client: the settings card has a "Thresholds & cooldown" group with four number rows
+    (8 locales); a number input commits clamped integers on blur/Enter or unmount. The
+    compact panel, full Context tab, and `/context` modal subscribe to the settings store
+    via `useGaugeThresholds` and pass the live thresholds to `contextHealthOf`.
+  - Ranges (`GAUGE_CONFIG_LIMITS`) are shared by the config schema, normalization,
+    settings parsing, and number rows.
+  - Tests: new `tests/shared/gaugeConfig.spec.ts` and
+    `tests/client/contextHealth.spec.ts`, plus config, agentSignal, handoff route,
+    settings, and settings-card updates.
 
 ## Local verification notes (2026-12-21)
 
@@ -258,6 +281,8 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
 - [x] read-only `context_handoff` tool (M1 wrap-up): HANDOFF status, summary, stale
   note, and session baseline map
 - [x] HANDOFF M2 wrap-up: 10-session offline replay of handoff suggestions (2026-12-22)
+- [x] HANDOFF M2 wrap-up: configurable gauge thresholds and suggestion/event cooldowns
+  (2026-12-22)
 - [ ] HANDOFF M1/M2 wrap-up: auto new session, MEMORY.md, suggestion-memory
   persistence, session-start handoff hash recording, and live mode-switching /
   event-trigger verification
