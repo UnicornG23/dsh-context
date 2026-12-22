@@ -203,6 +203,32 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
   configurable thresholds/cooldown, suggestion-memory persistence, compaction / goal /
   todo triggers, session-start handoff hash recording, and live mode-switching /
   event-trigger checks.
+- **10-session replay of handoff suggestions (M2 wrap-up, 2026-12-22)**:
+  - Method: replayed 10 main sessions from the local v4 session store (41,677 events,
+    5,138 assistant steps, 1,551 text-bearing steps, 897 user messages). `pressurePct`
+    was rebuilt from provider usage and the fork's `contextTimeline` fold; every seq was
+    evaluated through `computeGaugeHealth`, `handoffSuggestionStateOf` and
+    `dismissHandoffSuggestion`. Two counterfactuals were recorded per session: no user
+    action, and dismiss-on-show. Subagent sessions were excluded.
+  - Sample: eight sessions whose provider prompt reached 60%+ (max 60.4–70.7%, five with
+    compaction) plus two controls (53.6% over 240 steps; 36.1% over 843 steps with two
+    compactions).
+  - Results: suggestions activated in all eight 60%+ sessions and neither control (12
+    natural activations, 20 natural state transitions); all six sessions that reached
+    handoff did so through shrink at 60.0–68.7%, while the 80% pressure threshold was
+    never reached. Dismiss-on-show produced 724 shows and 5,025 cooldown-suppressed
+    seqs; seven sessions re-showed after a minimum gap of exactly 8 seq (115–161 shows in
+    the four longest sessions). Replaying only at assistant steps still produced 544
+    shows.
+  - Manual review: of the eight first triggers, four were mid-task (15–101 user
+    messages still followed), three were late (3–5 followed), and one
+    (`session-79c1569e`, 60.1% at turn 38/38) arrived after the user's last message with
+    only 27 watch seqs left (four dismiss shows). `session-eafd4356` showed a 7-seq
+    re-show gap when pressure dipped to 59.9% (healthy cleared the suggestion memory)
+    and returned to 60.0% one event later.
+  - Limit: pressure is rebuilt from provider usage plus the fork fold, not from the
+    persisted DSH projection cache; suggestions were queried after every seq without UI
+    batching; handoff writes and `context_handoff` staleness were not exercised.
 
 ## Local verification notes (2026-12-21)
 
@@ -231,7 +257,8 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
   dismiss, and live-session text-filtered readings
 - [x] read-only `context_handoff` tool (M1 wrap-up): HANDOFF status, summary, stale
   note, and session baseline map
-- [ ] HANDOFF M1/M2 wrap-up: 10-session replay, auto new session, MEMORY.md,
-  suggestion-memory persistence, session-start handoff hash recording, and live
-  mode-switching / event-trigger verification
+- [x] HANDOFF M2 wrap-up: 10-session offline replay of handoff suggestions (2026-12-22)
+- [ ] HANDOFF M1/M2 wrap-up: auto new session, MEMORY.md, suggestion-memory
+  persistence, session-start handoff hash recording, and live mode-switching /
+  event-trigger verification
 - [ ] RAGFlow adapter
