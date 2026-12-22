@@ -11,6 +11,7 @@ import { FakeSessions } from '../helpers/agentGraphFixtures'
 import { takeContextFocus, takeContextFocusRequest, takeContextViewRequest } from '../../../src/client/viewFocus'
 import { DICT_EN } from '../../../src/client/i18nEn'
 import { placePanelTip } from '../../../src/client/components/tip'
+import { createContextSettings } from '../../../src/client/settings'
 import type { ContextTimeline, RequestRecord } from '../../../src/shared/types'
 
 const T0 = 1700000000000
@@ -102,7 +103,7 @@ function projectionsOf(data: ContextTimeline, extra: Record<string, unknown> = {
 }
 
 function section(ctx = new TestClientCtx(), active = 'en') {
-  return makeContextSection(asClientCtx(ctx), makeKit(active))
+  return makeContextSection(asClientCtx(ctx), makeKit(active), createContextSettings())
 }
 
 function fetchOk(value: unknown): { ok: boolean; json: () => Promise<unknown> } {

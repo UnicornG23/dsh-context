@@ -4,6 +4,7 @@ import { TimelineReserved } from './timelineReserved'
 import { briefNodes, briefOf } from '../../shared/brief'
 import { headlineOf } from '../headline'
 import { contextHealthOf } from '../contextHealth'
+import { useGaugeThresholds } from '../useGaugeThresholds'
 import {
   conversationBySeqOf, conversationNodesOf, headersOf, imageLoaderOf, projectionOf,
   seatKeyOf, seatOf, sessionAddressOf, unsupportedOf,
@@ -135,6 +136,7 @@ export function makeContextView(
 
   function ContextViewBody(props: ContextViewProps): ReactElement {
     const sessionId = props.sessionId
+    const gaugeThresholds = useGaugeThresholds(settings)
     const inSidebar = props.host === 'sidebar'
     const { source, data: sessionData, pressure, breakdown, usage } = useContextSession(props)
     const data = sessionData ?? COLD_TIMELINE
@@ -643,7 +645,7 @@ export function makeContextView(
     const spansReserved = source.detailState !== 'legacy' && source.detailState !== 'failed' && data.spans === undefined
     const token = useTokenWindow(sessionId, data, source.detailState, counts.steps, usage, breakdown)
     const head = headlineOf(data, pressure, breakdown)
-    const health = contextHealthOf(head.pct, requests)
+    const health = contextHealthOf(head.pct, requests, gaugeThresholds)
 
     let activeTurn: number | null = hoverTurn
     if (activeTurn === null && hoveredSeq !== null)

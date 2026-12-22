@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { useModalLayer } from '@deepseek-ai/dsh-client-ui-primitives'
 import { describe, test } from 'vitest'
 import { makeContextSection } from '../../../src/client/components/contextPanel'
+import { createContextSettings } from '../../../src/client/settings'
 import { panelTallyOf } from '../../../src/client/components/contextPanelStats'
 import { subagentListOf } from '../../../src/client/agentTree'
 import type { ContextTimeline, RequestRecord } from '../../../src/shared/types'
@@ -38,7 +39,7 @@ function projectionsOf(data: ContextTimeline) {
 
 async function mountPanel(data: ContextTimeline, face = new FakeSessions({ s1: { running: true, updatedAt: 100 } }), docked = false) {
   const ctx = new TestClientCtx({ services: { sessions: face } })
-  const Section = makeContextSection(asClientCtx(ctx), makeKit('en'))
+  const Section = makeContextSection(asClientCtx(ctx), makeKit('en'), createContextSettings())
   const view = h(Section, { sessionId: 's1', useProjection: projectionsOf(data) })
   const mounted = await mount(docked ? h('aside', { 'data-session-panel': 'docked' }, view) : view)
   await flush()
@@ -223,7 +224,7 @@ describe('Session panel stat previews', () => {
 
   test('leaves Escape to a foreground modal instead of dismissing the preview behind it', async () => {
     const ctx = new TestClientCtx({ services: { sessions: new FakeSessions({ s1: { running: true, updatedAt: 100 } }) } })
-    const Section = makeContextSection(asClientCtx(ctx), makeKit('en'))
+  const Section = makeContextSection(asClientCtx(ctx), makeKit('en'), createContextSettings())
     const m = await mount(h(Fragment, null, h('aside', { 'data-session-panel': 'docked' }, h(Section, { sessionId: 's1', useProjection: projectionsOf(head({ toolTally: { read: 12 } })) })), h(ForegroundModal),
     ))
     await flush()

@@ -225,6 +225,10 @@ export interface PluginSettings {
   promptPrefix: string
   promptSuffix: string
   agentSignal: AgentSignalMode
+  gaugeWatchPressure: number
+  gaugeHandoffPressure: number
+  gaugeSuggestionCooldownSeqs: number
+  gaugeEventCooldownSeqs: number
 }
 
 export type SettingsField = keyof PluginSettings

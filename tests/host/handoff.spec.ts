@@ -592,6 +592,7 @@ describe('handoff route: suggestions', () => {
     session?: unknown
     sessions?: unknown
     meter?: unknown
+    config?: HandoffRouteOptions['config']
   } = {}): Armed {
     const session = 'session' in options ? options.session : {
       seq: 10,
@@ -602,7 +603,7 @@ describe('handoff route: suggestions', () => {
       sessions: () => options.sessions ?? { get: (id: string) => id === 'sess-1' ? session : undefined },
       tokenMeter: () => options.meter ?? { contextPressure: () => ({ pressureTokens: 650, contextWindow: 1000 }) },
     }
-    return armed(() => Promise.resolve(null), {}, serviceGetters)
+    return armed(() => Promise.resolve(null), { ...options.config === undefined ? {} : { config: options.config } }, serviceGetters)
   }
 
   test('suggests a watch checkpoint and upgrades to shrink handoff while active', async () => {
@@ -717,6 +718,37 @@ describe('handoff route: suggestions', () => {
     assert.equal(unknownValue.level, 'none')
     assert.equal(unknownValue.reason, 'unknown')
     assert.equal(unknownValue.seq, 3)
+  })
+
+  test('honors configured thresholds and suggestion cooldown', async () => {
+    const highThresholds = suggestionRoute({
+      session: { seq: 30, header: {}, snapshotEvents: () => steady },
+      meter: { contextPressure: () => ({ pressureTokens: 650, contextWindow: 1000 }) },
+      config: { gaugeWatchPressure: 70, gaugeHandoffPressure: 90 },
+    })
+    const below = valueOf(await highThresholds.call({ action: 'suggestion', sessionId: 'sess-1' }))
+    assert.equal(below.active, false)
+    assert.equal(below.level, 'none')
+    assert.equal(below.reason, 'healthy')
+
+    const session = { seq: 30, header: {}, snapshotEvents: () => steady }
+    const longCooldown = suggestionRoute({
+      session,
+      meter: { contextPressure: () => ({ pressureTokens: 650, contextWindow: 1000 }) },
+      config: { gaugeWatchPressure: 60, gaugeHandoffPressure: 80, gaugeSuggestionCooldownSeqs: 20 },
+    })
+    const shown = valueOf(await longCooldown.call({ action: 'suggestion', sessionId: 'sess-1' }))
+    assert.equal(shown.active, true)
+    const dismissed = valueOf(await longCooldown.call({ action: 'dismiss', sessionId: 'sess-1' }))
+    assert.equal(dismissed.cooldownRemaining, 20)
+    session.seq = 49
+    const cooling = valueOf(await longCooldown.call({ action: 'suggestion', sessionId: 'sess-1' }))
+    assert.equal(cooling.active, false)
+    assert.equal(cooling.reason, 'dismissed')
+    assert.equal(cooling.cooldownRemaining, 1)
+    session.seq = 50
+    const ready = valueOf(await longCooldown.call({ action: 'suggestion', sessionId: 'sess-1' }))
+    assert.equal(ready.active, true)
   })
 
   test('reports unavailable readings for missing, unsafe, or broken session sources', async () => {

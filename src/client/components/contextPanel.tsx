@@ -33,6 +33,8 @@ import { contextHealthOf } from '../contextHealth'
 import { makeContextPanelStat, panelTallyOf } from './contextPanelStats'
 import { makeHealthRow } from './healthRow'
 import { makeHandoffEntry } from './handoffEntry'
+import type { ContextSettings } from '../settings'
+import { useGaugeThresholds } from '../useGaugeThresholds'
 
 const RETRIES = 2
 
@@ -123,7 +125,11 @@ function useSubagentList(ctx: ClientCtx, sessionId: string): ReturnType<typeof s
   )
 }
 
-export function makeContextSection(ctx: ClientCtx, kit: ViewKit): (props: ContextSectionProps) => ReactElement | null {
+export function makeContextSection(
+  ctx: ClientCtx,
+  kit: ViewKit,
+  settings: ContextSettings,
+): (props: ContextSectionProps) => ReactElement | null {
   const { t, fmt, catLabel } = kit
   const signed = (value: number): string => value > 0 ? `+${fmt(value)}` : fmt(value)
   const stepHead = (turn?: number, step?: number): string => t('tip.stepAt', { t: turn ?? 0, s: step ?? 0 })
@@ -134,6 +140,7 @@ export function makeContextSection(ctx: ClientCtx, kit: ViewKit): (props: Contex
   function ContextSectionBody(props: ContextSectionProps): ReactElement | null {
     kit.useLocaleTick()
     const sessionId = typeof props.sessionId === 'string' ? props.sessionId : ''
+    const gaugeThresholds = useGaugeThresholds(settings)
     useShadowWatch(sessionId, 'recent')
     const data = projectionOf(props, 'contextTimeline', timelineOf)
     const pressure = projectionOf(props, 'contextPressure', contextPressureOf)
@@ -206,7 +213,7 @@ export function makeContextSection(ctx: ClientCtx, kit: ViewKit): (props: Contex
     if (data === null || data.unsupported !== undefined) return null
     const line = headlineOf(data, pressure, breakdown)
     if (line.tokens <= 0 && data.last === undefined) return null
-    const health = contextHealthOf(line.pct, rows ?? [])
+    const health = contextHealthOf(line.pct, rows ?? [], gaugeThresholds)
     const dismiss = (): void => {
       if (props.dismissOverlay !== undefined) props.dismissOverlay()
     }

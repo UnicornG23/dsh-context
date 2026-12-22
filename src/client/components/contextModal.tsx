@@ -5,6 +5,7 @@ import { makeAttachmentOpener } from '../attachmentSource'
 import { measureDock } from '../dockMeasure'
 import { headlineOf } from '../headline'
 import { contextHealthOf } from '../contextHealth'
+import { useGaugeThresholds } from '../useGaugeThresholds'
 import { modalStoreOf, takePendingConsume } from '../modalStore'
 import {
   contextBreakdownOf, contextPressureOf, conversationNodesOf, headersOf, imageLoaderOf,
@@ -62,6 +63,7 @@ export function makeContextModal(
 
   function ContextModalBody(props: ContextModalProps): ReactElement {
     const sessionId = typeof props.sessionId === 'string' ? props.sessionId : ''
+    const gaugeThresholds = useGaugeThresholds(settings)
     const workspace = workspaceOf(ctx, sessionId !== '' ? sessionId : undefined)
     const source = useTimelineSource(props)
     const data = source.data ?? COLD_TIMELINE
@@ -131,7 +133,7 @@ export function makeContextModal(
     }, [])
 
     const head = headlineOf(data, pressure, breakdown)
-    const health = contextHealthOf(head.pct, data.requests)
+    const health = contextHealthOf(head.pct, data.requests, gaugeThresholds)
     const subtitle = providerModelLabelOf(data.provider, data.model, data.reasoningEffort)
 
     return (

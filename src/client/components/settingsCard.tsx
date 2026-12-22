@@ -3,12 +3,13 @@ import { Menu } from '@deepseek-ai/dsh-client-ui-primitives'
 import { IconChevronDown } from '../primitives'
 import { seatKeyOf, seatOf } from '../services'
 import { ClearButton, clearOnEscape } from './clearableInput'
+import { clampInteger, GAUGE_CONFIG_LIMITS } from '../../shared/gaugeConfig'
 import type { SettingsField, SettingsState } from '../settings'
 import type { ViewKit } from '../viewkit'
 
 interface SettingsCardProps {
   useContextSettings?: <T>(selector: (state: SettingsState) => T) => T
-  set?: (field: SettingsField, value: string) => void
+  set?: (field: SettingsField, value: string | number) => void
 }
 
 type SettingsSeat = (selector: (state: SettingsState) => SettingsState | undefined) => SettingsState | undefined
@@ -134,6 +135,64 @@ function PromptTextRow(props: PromptTextRowProps): ReactElement {
           <ClearButton label={props.clearLabel} className="lc-settings-textx" onClick={clear} />
         ) : null}
       </div>
+    </div>
+  )
+}
+
+interface NumberRowProps {
+  label: string
+  value: number
+  min: number
+  max: number
+  disabled: boolean
+  onCommit: (value: number) => void
+}
+
+export function clampNumberDraft(draft: string, current: number, min: number, max: number): number {
+  const parsed = Number(draft)
+  if (draft.trim() === '' || !Number.isFinite(parsed)) return current
+  return clampInteger(parsed, min, max)
+}
+
+function NumberRow(props: NumberRowProps): ReactElement {
+  const [draft, setDraft] = useState(String(props.value))
+  const [focused, setFocused] = useState(false)
+  const latest = useRef({ draft, value: props.value, min: props.min, max: props.max, commit: props.onCommit })
+  latest.current = { draft, value: props.value, min: props.min, max: props.max, commit: props.onCommit }
+  if (!focused && draft !== String(props.value)) setDraft(String(props.value))
+  useEffect(() => () => {
+    const { draft: text, value, min, max, commit } = latest.current
+    const next = clampNumberDraft(text, value, min, max)
+    if (next !== value) commit(next)
+  }, [])
+  const commitDraft = (): void => {
+    const next = clampNumberDraft(draft, props.value, props.min, props.max)
+    setDraft(String(next))
+    if (next !== props.value) props.onCommit(next)
+  }
+  return (
+    <div className="lc-settings-row">
+      <span className="lc-settings-label">{props.label}</span>
+      <input
+        type="number"
+        className="lc-settings-number"
+        min={props.min}
+        max={props.max}
+        step={1}
+        disabled={props.disabled}
+        value={draft}
+        onFocus={() => { setFocused(true) }}
+        onBlur={() => {
+          setFocused(false)
+          commitDraft()
+        }}
+        onChange={event => { setDraft(event.target.value) }}
+        onKeyDown={event => {
+          if (event.key !== 'Enter') return
+          event.preventDefault()
+          commitDraft()
+        }}
+      />
     </div>
   )
 }
@@ -319,6 +378,41 @@ function PreferenceRows(props: { t: Translate; state: SettingsState; set?: Setti
             { id: 'event-opt-in', label: t('settings.agentSignal.eventOptIn') },
           ]}
           onPick={id => { set?.('agentSignal', id) }}
+        />
+      </Group>
+      <Group title={t('settings.group.gauge')}>
+        <p className="lc-settings-note">{t('settings.gaugeHint')}</p>
+        <NumberRow
+          label={t('settings.gaugeWatchPressure')}
+          value={state.gaugeWatchPressure}
+          min={GAUGE_CONFIG_LIMITS.gaugeWatchPressure.min}
+          max={GAUGE_CONFIG_LIMITS.gaugeWatchPressure.max}
+          disabled={disabled}
+          onCommit={value => { set?.('gaugeWatchPressure', value) }}
+        />
+        <NumberRow
+          label={t('settings.gaugeHandoffPressure')}
+          value={state.gaugeHandoffPressure}
+          min={GAUGE_CONFIG_LIMITS.gaugeHandoffPressure.min}
+          max={GAUGE_CONFIG_LIMITS.gaugeHandoffPressure.max}
+          disabled={disabled}
+          onCommit={value => { set?.('gaugeHandoffPressure', value) }}
+        />
+        <NumberRow
+          label={t('settings.gaugeSuggestionCooldownSeqs')}
+          value={state.gaugeSuggestionCooldownSeqs}
+          min={GAUGE_CONFIG_LIMITS.gaugeSuggestionCooldownSeqs.min}
+          max={GAUGE_CONFIG_LIMITS.gaugeSuggestionCooldownSeqs.max}
+          disabled={disabled}
+          onCommit={value => { set?.('gaugeSuggestionCooldownSeqs', value) }}
+        />
+        <NumberRow
+          label={t('settings.gaugeEventCooldownSeqs')}
+          value={state.gaugeEventCooldownSeqs}
+          min={GAUGE_CONFIG_LIMITS.gaugeEventCooldownSeqs.min}
+          max={GAUGE_CONFIG_LIMITS.gaugeEventCooldownSeqs.max}
+          disabled={disabled}
+          onCommit={value => { set?.('gaugeEventCooldownSeqs', value) }}
         />
       </Group>
     </>

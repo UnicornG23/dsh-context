@@ -125,7 +125,7 @@ function apply(ctx: ClientCtx): void {
 
   const installSection = (): () => void => {
     try {
-      const ContextSection = makeContextSection(ctx, kit)
+      const ContextSection = makeContextSection(ctx, kit, settings)
       const dispose = ctx.slots.inject('conversation.session.panel.section', () => {
         try {
           return ctx.slots.register(
@@ -170,7 +170,7 @@ function apply(ctx: ClientCtx): void {
 
   const cardFace = (): {
     hooks: { contextSettings: typeof settings.store }
-    set: (field: SettingsField, value: string) => void
+    set: (field: SettingsField, value: string | number) => void
   } => ({
     hooks: { contextSettings: settings.store },
     set: (field, value) => { settings.set(field, value) },

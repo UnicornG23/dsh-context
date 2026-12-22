@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 import { applyAgentSignal, gaugeReadingOf, gaugeReadingText } from '../../src/host/agentSignal'
+import { GAUGE_THRESHOLDS } from '../../src/shared/gauge'
 
 type Listener = (...args: unknown[]) => unknown
 
@@ -49,7 +50,13 @@ function pressureOf(pressure: { pressureTokens?: number; contextWindow?: number 
 }
 
 function harness(options: {
-  config?: { agentSignal?: unknown }
+  config?: {
+    agentSignal?: unknown
+    gaugeWatchPressure?: unknown
+    gaugeHandoffPressure?: unknown
+    gaugeSuggestionCooldownSeqs?: unknown
+    gaugeEventCooldownSeqs?: unknown
+  }
   session?: FakeSession
   pressure?: { pressureTokens?: number; contextWindow?: number } | null
   projections?: Projections
@@ -349,6 +356,47 @@ test('the gauge tool reads pressure from the shared projection', async () => {
   assert.match(result.text, /pressure: 60\.0% \| session cache hit: unknown/)
 })
 
+test('gauge readings and texts honor explicit thresholds', () => {
+  const session = sessionOf([
+    assistant({ outputTokens: 200 }),
+    assistant({ outputTokens: 200 }),
+    assistant({ outputTokens: 40 }),
+    assistant({ outputTokens: 45 }),
+  ])
+  const pressure = pressureOf({ pressureTokens: 700, contextWindow: 1000 })
+  const highWatch = { ...GAUGE_THRESHOLDS, watchPressure: 80, handoffPressure: 95 }
+  const healthy = gaugeReadingOf(session, pressure, undefined, highWatch)
+  assert.equal(healthy.health.level, 'healthy')
+  assert.equal(healthy.health.shrink, false)
+  assert.ok(!gaugeReadingText(healthy, highWatch).includes('[gauge]'))
+  const shrinkAt70 = gaugeReadingOf(session, pressure)
+  assert.equal(shrinkAt70.health.level, 'handoff')
+  assert.equal(shrinkAt70.health.shrink, true)
+  assert.ok(!gaugeReadingText(shrinkAt70, highWatch).includes('[gauge]'), 'the hint line follows the supplied thresholds')
+  assert.ok(gaugeReadingText(shrinkAt70, { ...GAUGE_THRESHOLDS, watchPressure: 65, handoffPressure: 95 }).includes('[gauge]'))
+})
+
+test('the gauge tool reads configured thresholds live', async () => {
+  let watch = 80
+  const session = sessionOf([
+    assistant({ outputTokens: 200 }),
+    assistant({ outputTokens: 200 }),
+    assistant({ outputTokens: 40 }),
+    assistant({ outputTokens: 45 }),
+  ])
+  const h = harness({
+    config: { agentSignal: 'tool-only', gaugeWatchPressure: { get: () => watch }, gaugeHandoffPressure: 95 },
+    session,
+    pressure: { pressureTokens: 700, contextWindow: 1000 },
+  })
+  const first = await h.registrations[0].execute({}, { agent: { id: 's1' } })
+  assert.equal(first.ok, true)
+  assert.match(first.text, /^context gauge: healthy\n/)
+  watch = 65
+  const second = await h.registrations[0].execute({}, { agent: { id: 's1' } })
+  assert.match(second.text, /^context gauge: handoff\n/)
+})
+
 test('applyAgentSignal toggles the tool with volatile updates, logs failures, and cleans up', () => {
   let mode = 'tool-only'
   const h = harness({ config: { agentSignal: { get: () => mode } } })
@@ -433,6 +481,29 @@ test('event-opt-in appends the hint through decision.messages with a seq cooldow
   assert.equal(await listener({ agent: { session }, step: 2 }, () => Promise.resolve(reject)), reject)
   session.seq = 28
   assert.equal((await listener({ agent: { session }, step: 2 }, () => enter())).messages?.length, 1)
+})
+
+test('event-opt-in reads configured thresholds and event cooldown live', async () => {
+  const session = sessionOf([
+    assistant({ outputTokens: 200 }),
+    assistant({ outputTokens: 200 }),
+    assistant({ outputTokens: 40 }),
+    assistant({ outputTokens: 45 }),
+  ])
+  let watch = 75
+  const h = harness({
+    config: { agentSignal: 'event-opt-in', gaugeWatchPressure: { get: () => watch }, gaugeEventCooldownSeqs: 0 },
+    session,
+    pressure: { pressureTokens: 700, contextWindow: 1000 },
+  })
+  const listener = h.preStep()!
+  const blocked = await listener({ agent: { session }, step: 2 }, () => enter([]))
+  assert.equal(blocked.messages?.length, 0, 'pressure below the configured watch threshold does not inject')
+  watch = 60
+  const first = await listener({ agent: { session }, step: 2 }, () => enter([]))
+  assert.equal(first.messages?.length, 1)
+  const second = await listener({ agent: { session }, step: 3 }, () => enter([]))
+  assert.equal(second.messages?.length, 1, 'a zero cooldown allows the next eligible step')
 })
 
 test('event hints skip subagents, fall back to session ids, and fail open', async () => {

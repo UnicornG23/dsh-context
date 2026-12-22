@@ -1,7 +1,7 @@
 import { act, createElement as h, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactElement } from 'react'
 import assert from 'node:assert/strict'
 import { describe, test, afterEach } from 'vitest'
-import { makePluginConfigCard } from '../../../src/client/components/settingsCard'
+import { clampNumberDraft, makePluginConfigCard } from '../../../src/client/components/settingsCard'
 import { type SettingsState } from '../../../src/client/settings'
 import { DICT_EN } from '../../../src/client/i18n'
 import { assertElementAttribute, assertElementCount, assertElementExists, assertElementMissing, textOfElement, textsOfElements, blur, click, focus, keydown, makeKit, mount, press, query, queryAll, text, typeText, hover, type Mounted } from '../helpers/kit'
@@ -19,7 +19,7 @@ function hookFor(state: SettingsState) {
 }
 
 function stateOf(partial: Partial<SettingsState> = {}): SettingsState {
-  return { status: 'ready', placement: 'all', granularity: 'step', mode: 'total', metric: 'duration', deltaBase: 'step', toolSort: 'count', fileSort: 'count', insightsEntry: 'show', overviewAutoSteps: '100', overviewRange: '30d', fleetTab: 'show', sessionPanelCard: 'show', balanceSource: 'account', promptPrefix: '', promptSuffix: '', agentSignal: 'tool-only', writable: true, ...partial }
+  return { status: 'ready', placement: 'all', granularity: 'step', mode: 'total', metric: 'duration', deltaBase: 'step', toolSort: 'count', fileSort: 'count', insightsEntry: 'show', overviewAutoSteps: '100', overviewRange: '30d', fleetTab: 'show', sessionPanelCard: 'show', balanceSource: 'account', promptPrefix: '', promptSuffix: '', agentSignal: 'tool-only', gaugeWatchPressure: 60, gaugeHandoffPressure: 80, gaugeSuggestionCooldownSeqs: 8, gaugeEventCooldownSeqs: 8, writable: true, ...partial }
 }
 
 function menuItems(): HTMLElement[] {
@@ -59,26 +59,30 @@ describe('PluginConfigCard (the Plugins-page seat)', () => {
     await m.unmount()
   })
 
-  test('renders the fourteen selects and the two prompt text rows across four titled groups — no card chrome', async () => {
+  test('renders the fourteen selects, two prompt text rows, and four gauge number rows across five titled groups — no card chrome', async () => {
     const m = await mount(h(PluginConfigCard, { useContextSettings: hookFor(stateOf({ status: 'loading', writable: false })) }))
     assertElementExists(m.container, '.lc-settings-prefs')
     const groups = queryAll(m.container, '.lc-settings-group')
-    assert.equal(groups.length, 4)
-    assert.deepEqual(groups.map(g => g.getAttribute('aria-label')), [DICT_EN['settings.group.entry'], DICT_EN['settings.group.view'], DICT_EN['settings.group.prompt'], DICT_EN['settings.group.agent']])
+    assert.equal(groups.length, 5)
+    assert.deepEqual(groups.map(g => g.getAttribute('aria-label')), [DICT_EN['settings.group.entry'], DICT_EN['settings.group.view'], DICT_EN['settings.group.prompt'], DICT_EN['settings.group.agent'], DICT_EN['settings.group.gauge']])
     const selects = queryAll<HTMLButtonElement>(m.container, '.lc-settings-select')
     assert.equal(selects.length, 14)
     assert.ok(selects.every(s => s.disabled), 'loading is not ready: the rows are disabled')
     const textareas = queryAll<HTMLTextAreaElement>(m.container, '.lc-settings-textarea')
     assert.equal(textareas.length, 2)
     assert.ok(textareas.every(t => t.disabled), 'loading is not ready: the text rows are disabled')
+    const numbers = queryAll<HTMLInputElement>(m.container, '.lc-settings-number')
+    assert.equal(numbers.length, 4)
+    assert.ok(numbers.every(n => n.disabled), 'loading is not ready: the number rows are disabled')
     assert.ok(text(groups[2]).includes(DICT_EN['settings.promptHint']), 'the prompt hint lives inside the prompt group')
     assert.ok(text(groups[3]).includes(DICT_EN['settings.agentSignalHint']), 'the signal hint lives inside the signal group')
+    assert.ok(text(groups[4]).includes(DICT_EN['settings.gaugeHint']), 'the gauge hint lives inside the gauge group')
     assertElementMissing(m.container, '[role="status"]', 'no read-only notice while loading')
     await m.unmount()
   })
 
   test('ready+writable: enabled selects pick through the in-place Menu', async () => {
-    const calls: [string, string][] = []
+    const calls: [string, string | number][] = []
     const expected: [string, string][] = []
     const commit = (field: string, value: string): void => {
       expected.push([field, value])
@@ -245,12 +249,88 @@ describe('PluginConfigCard (the Plugins-page seat)', () => {
     assert.equal(text(note), DICT_EN['settings.readOnly'])
     assert.ok(queryAll<HTMLButtonElement>(m.container, '.lc-settings-select').every(s => s.disabled))
     assert.ok(queryAll<HTMLTextAreaElement>(m.container, '.lc-settings-textarea').every(t => t.disabled))
+    assert.ok(queryAll<HTMLInputElement>(m.container, '.lc-settings-number').every(t => t.disabled))
     assertElementMissing(m.container, '.lc-settings-textx', 'disabled rows hide the clear control')
     await m.unmount()
   })
 
+  test('gauge number rows: typing stays local, blur and Enter commit clamped integers', async () => {
+    const calls: [string, string | number][] = []
+    const m = await mount(h(PluginConfigCard, {
+      useContextSettings: hookFor(stateOf()),
+      set: (field, value) => { calls.push([field, value]) },
+    }))
+    const inputs = queryAll<HTMLInputElement>(m.container, '.lc-settings-number')
+    assert.ok(inputs.every(i => !i.disabled))
+    assert.deepEqual(inputs.map(i => i.value), ['60', '80', '8', '8'])
+    assert.deepEqual(inputs.map(i => [i.min, i.max, i.step]), [['1', '99', '1'], ['2', '100', '1'], ['0', '10000', '1'], ['0', '10000', '1']])
+
+    await focus(inputs[0])
+    await typeText(inputs[0], '70')
+    assert.equal(inputs[0].value, '70')
+    assert.deepEqual(calls, [], 'typing does not write the wire')
+    await blur(inputs[0])
+    assert.deepEqual(calls, [['gaugeWatchPressure', 70]], 'the blur commits the draft')
+
+    await focus(inputs[1])
+    await typeText(inputs[1], '85')
+    await press(inputs[1], { key: 'Enter' })
+    assert.deepEqual(calls, [['gaugeWatchPressure', 70], ['gaugeHandoffPressure', 85]], 'Enter commits the draft')
+
+    await focus(inputs[0])
+    await typeText(inputs[0], '61')
+    await press(inputs[0], { key: 'Tab' })
+    assert.equal(calls.length, 2, 'other keys leave the draft uncommitted')
+    await blur(inputs[0])
+    assert.deepEqual(calls[calls.length - 1], ['gaugeWatchPressure', 61])
+
+    await focus(inputs[2])
+    await typeText(inputs[2], '12.6')
+    await blur(inputs[2])
+    assert.deepEqual(calls[calls.length - 1], ['gaugeSuggestionCooldownSeqs', 13], 'fractional drafts round')
+
+    await focus(inputs[3])
+    await typeText(inputs[3], '99999')
+    await blur(inputs[3])
+    assert.deepEqual(calls[calls.length - 1], ['gaugeEventCooldownSeqs', 10_000], 'large drafts clamp to max')
+    await m.unmount()
+  })
+
+  test('gauge number rows: bad drafts revert, unchanged drafts stay quiet, unmount commits, and a missing set never throws', async () => {
+    const calls: [string, string | number][] = []
+    const m = await mount(h(PluginConfigCard, {
+      useContextSettings: hookFor(stateOf()),
+      set: (field, value) => { calls.push([field, value]) },
+    }))
+    const inputs = queryAll<HTMLInputElement>(m.container, '.lc-settings-number')
+    await focus(inputs[0])
+    await typeText(inputs[0], '')
+    await blur(inputs[0])
+    assert.equal(inputs[0].value, '60', 'an empty draft reverts')
+    await focus(inputs[0])
+    await typeText(inputs[0], '60')
+    await blur(inputs[0])
+    assert.deepEqual(calls, [], 'an unchanged draft commits nothing')
+    await focus(inputs[0])
+    await typeText(inputs[0], '75')
+    await m.unmount()
+    assert.deepEqual(calls, [['gaugeWatchPressure', 75]], 'an unmount commits a pending draft')
+
+    const noSet = await mount(h(PluginConfigCard, { useContextSettings: hookFor(stateOf()) }))
+    const input = query<HTMLInputElement>(noSet.container, '.lc-settings-number')
+    await focus(input)
+    await typeText(input, '0')
+    await blur(input)
+    assert.equal(input.value, '60', 'without a setter the next render restores the served value')
+    await noSet.unmount()
+
+    assert.equal(clampNumberDraft('1e999', 60, 1, 99), 60, 'a non-finite draft reverts')
+    assert.equal(clampNumberDraft('   ', 60, 1, 99), 60)
+    assert.equal(clampNumberDraft(' 70 ', 60, 1, 99), 70)
+  })
+
   test('prompt text rows: the × clears the draft, keeps focus, and commits empty on blur', async () => {
-    const calls: [string, string][] = []
+    const calls: [string, string | number][] = []
     const m = await mount(h(PluginConfigCard, {
       useContextSettings: hookFor(stateOf({ promptPrefix: 'served' })),
       set: (field, value) => { calls.push([field, value]) },
@@ -271,7 +351,7 @@ describe('PluginConfigCard (the Plugins-page seat)', () => {
     assert.deepEqual(calls, [['promptPrefix', '']], 'the cleared draft commits on blur')
     await m.unmount()
 
-    const escCalls: [string, string][] = []
+    const escCalls: [string, string | number][] = []
     const escMount = await mount(h(PluginConfigCard, {
       useContextSettings: hookFor(stateOf({ promptSuffix: 'served' })),
       set: (field, value) => { escCalls.push([field, value]) },
@@ -298,7 +378,7 @@ describe('PluginConfigCard (the Plugins-page seat)', () => {
   })
 
   test('prompt text rows: typing stays local, the blur commits, an unmount without a blur commits too', async () => {
-    const calls: [string, string][] = []
+    const calls: [string, string | number][] = []
     const m = await mount(h(PluginConfigCard, {
       useContextSettings: hookFor(stateOf()),
       set: (field, value) => { calls.push([field, value]) },
@@ -325,7 +405,7 @@ describe('PluginConfigCard (the Plugins-page seat)', () => {
   })
 
   test('prompt text rows: a committed draft is not re-committed; an idle row follows the served value; a focused row is never clobbered', async () => {
-    const calls: [string, string][] = []
+    const calls: [string, string | number][] = []
     const m = await mount(h(PluginConfigCard, {
       useContextSettings: hookFor(stateOf({ promptPrefix: 'served' })),
       set: (field, value) => { calls.push([field, value]) },

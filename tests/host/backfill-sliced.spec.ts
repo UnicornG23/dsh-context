@@ -841,6 +841,10 @@ describe('Config validator (cordis Standard Schema face)', () => {
       promptPrefix: '',
       promptSuffix: '',
       agentSignal: 'tool-only',
+      gaugeWatchPressure: 60,
+      gaugeHandoffPressure: 80,
+      gaugeSuggestionCooldownSeqs: 8,
+      gaugeEventCooldownSeqs: 8,
     })
     assert.deepEqual(resolveBounds(undefined), DEFAULT_BOUNDS)
     assert.deepEqual(resolveBounds({}), DEFAULT_BOUNDS)
@@ -857,6 +861,11 @@ describe('Config validator (cordis Standard Schema face)', () => {
     assert.throws(() => Config({ maxNodes: -1 }))
     assert.throws(() => Config({ maxEvents: 1.5 }))
     assert.throws(() => Config({ maxKeptTurns: '300' } as unknown as Config))
+    assert.throws(() => Config({ gaugeWatchPressure: 0 }))
+    assert.throws(() => Config({ gaugeHandoffPressure: 101 }))
+    assert.throws(() => Config({ gaugeSuggestionCooldownSeqs: -1 }))
+    assert.throws(() => Config({ gaugeEventCooldownSeqs: 1.5 }))
+    assert.throws(() => Config({ gaugeWatchPressure: '70' } as unknown as Config))
   })
 
   test('unknown keys merge through (schemastery objects are not key-strict)', () => {
@@ -867,7 +876,7 @@ describe('Config validator (cordis Standard Schema face)', () => {
 describe('preference fields (the Config-form generation surface)', () => {
   test('every preference is volatile-marked; the bounds are not', () => {
     const dict = Config.dict ?? {}
-    for (const pref of ['defaultPlacement', 'defaultGranularity', 'defaultTimelineMode', 'defaultTimelineMetric', 'defaultDeltaBase', 'defaultToolSort', 'defaultFileSort', 'insightsEntry', 'overviewAutoSteps', 'defaultOverviewRange', 'fleetTab', 'sessionPanelCard', 'balanceSource', 'promptPrefix', 'promptSuffix', 'agentSignal'])
+    for (const pref of ['defaultPlacement', 'defaultGranularity', 'defaultTimelineMode', 'defaultTimelineMetric', 'defaultDeltaBase', 'defaultToolSort', 'defaultFileSort', 'insightsEntry', 'overviewAutoSteps', 'defaultOverviewRange', 'fleetTab', 'sessionPanelCard', 'balanceSource', 'promptPrefix', 'promptSuffix', 'agentSignal', 'gaugeWatchPressure', 'gaugeHandoffPressure', 'gaugeSuggestionCooldownSeqs', 'gaugeEventCooldownSeqs'])
       assert.equal((dict[pref] as z['dict'] extends undefined ? never : { meta?: { volatile?: boolean } }).meta?.volatile, true, pref)
     for (const bound of ['maxRequestSteps', 'maxKeptTurns', 'maxEvents', 'maxNodes', 'maxArchiveNodes', 'maxFileOps'])
       assert.notEqual((dict[bound] as { meta?: { volatile?: boolean } }).meta?.volatile, true, bound)
@@ -884,10 +893,10 @@ describe('preference fields (the Config-form generation surface)', () => {
     assert.equal(deref(resolved.promptPrefix), '', 'a non-string prompt value degrades to the empty default')
     assert.equal(deref(resolved.promptSuffix), '')
     assert.equal(deref(resolved.agentSignal), 'tool-only', 'an unknown signal arm degrades to tool-only')
-    const stored = Config({ defaultPlacement: 'hide', defaultTimelineMetric: 'tps', defaultFileSort: 'count', insightsEntry: 'hide', overviewAutoSteps: 'off', defaultOverviewRange: '7d', fleetTab: 'hide', sessionPanelCard: 'hide', balanceSource: 'api', promptPrefix: 'Be terse.', promptSuffix: 'Sign as Atlas.', agentSignal: 'event-opt-in' }) as unknown as Record<string, unknown>
+    const stored = Config({ defaultPlacement: 'hide', defaultTimelineMetric: 'tps', defaultFileSort: 'count', insightsEntry: 'hide', overviewAutoSteps: 'off', defaultOverviewRange: '7d', fleetTab: 'hide', sessionPanelCard: 'hide', balanceSource: 'api', promptPrefix: 'Be terse.', promptSuffix: 'Sign as Atlas.', agentSignal: 'event-opt-in', gaugeWatchPressure: 70, gaugeHandoffPressure: 90, gaugeSuggestionCooldownSeqs: 16, gaugeEventCooldownSeqs: 32 }) as unknown as Record<string, unknown>
     assert.deepEqual(
-      ['defaultPlacement', 'defaultTimelineMetric', 'defaultFileSort', 'insightsEntry', 'overviewAutoSteps', 'defaultOverviewRange', 'fleetTab', 'sessionPanelCard', 'balanceSource', 'promptPrefix', 'promptSuffix', 'agentSignal'].map(key => deref(stored[key])),
-      ['hide', 'tps', 'count', 'hide', 'off', '7d', 'hide', 'hide', 'api', 'Be terse.', 'Sign as Atlas.', 'event-opt-in'],
+      ['defaultPlacement', 'defaultTimelineMetric', 'defaultFileSort', 'insightsEntry', 'overviewAutoSteps', 'defaultOverviewRange', 'fleetTab', 'sessionPanelCard', 'balanceSource', 'promptPrefix', 'promptSuffix', 'agentSignal', 'gaugeWatchPressure', 'gaugeHandoffPressure', 'gaugeSuggestionCooldownSeqs', 'gaugeEventCooldownSeqs'].map(key => deref(stored[key])),
+      ['hide', 'tps', 'count', 'hide', 'off', '7d', 'hide', 'hide', 'api', 'Be terse.', 'Sign as Atlas.', 'event-opt-in', 70, 90, 16, 32],
     )
   })
 })

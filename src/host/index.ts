@@ -54,7 +54,7 @@ export function apply(ctx: Context, config: Config): void {
   watchBalanceChannel(ctx, harnessVersion ?? '0.0.0')
   watchRecomChannel(ctx, { warm: true })
   watchSkillCatalog(ctx)
-  watchHandoffRoute(ctx)
+  watchHandoffRoute(ctx, { config })
   watchFleetChannel(ctx, coldReads)
   watchAttachmentChannel(ctx, coldReads)
   if (harnessVersion !== undefined && !meetsBaseline(harnessVersion)) {

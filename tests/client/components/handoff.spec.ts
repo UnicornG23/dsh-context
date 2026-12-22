@@ -441,7 +441,7 @@ describe('handoff entry in the three context surfaces', () => {
   test('renders in the compact panel and opens the modal there', async () => {
     server(valueReply(draftOf()))
     const ctx = new TestClientCtx()
-    const Section = makeContextSection(asClientCtx(ctx), makeKit())
+    const Section = makeContextSection(asClientCtx(ctx), makeKit(), createContextSettings())
     const m = await mount(h(Section, {
       sessionId: 's1',
       useProjection: (key: string) => key === 'contextTimeline' ? timelineData() : undefined,

@@ -107,14 +107,18 @@ export function gaugeHintText(health: GaugeHealth): string {
   return `[gauge] context ${pct}% | outputs ${recent} tok vs baseline ${baseline} | consider summarizing progress or wrapping up soon`
 }
 
-export function readAgentSignalMode(value: unknown): AgentSignalMode {
-  let raw: unknown = value
+export function readConfigValue(value: unknown): unknown {
   if (value !== null && typeof value === 'object' && typeof (value as { get?: unknown }).get === 'function') {
     try {
-      raw = (value as { get: () => unknown }).get()
+      return (value as { get: () => unknown }).get()
     } catch {
-      raw = undefined
+      return undefined
     }
   }
+  return value
+}
+
+export function readAgentSignalMode(value: unknown): AgentSignalMode {
+  const raw = readConfigValue(value)
   return raw === 'off' || raw === 'tool-only' || raw === 'event-opt-in' ? raw : 'tool-only'
 }

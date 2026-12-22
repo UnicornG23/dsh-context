@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { stringOf } from '../shared/decode'
 import type { GaugeHealth } from '../shared/gauge'
+import { gaugeThresholdsOf, readGaugeSettings, type GaugeSettings } from '../shared/gaugeConfig'
 import {
   dismissHandoffSuggestion,
   handoffSuggestionStateOf,
@@ -30,6 +31,7 @@ import {
   type HandoffStatusValue,
 } from '../shared/handoff'
 import { gaugeReadingOf } from './agentSignal'
+import type { Config } from './config'
 import { asRecord } from './record'
 import { failure, mountPostRoute, readBody, reply } from './postRoute'
 
@@ -48,6 +50,7 @@ export interface HandoffRouteOptions {
   now?: () => Date
   git?: (workspace: string) => Promise<GitState>
   random?: () => string
+  config?: Config
 }
 
 class HandoffRouteError extends Error {
@@ -279,6 +282,7 @@ function hashOf(value: unknown, field: string): string | null | undefined {
 interface LiveSuggestionSource {
   health: GaugeHealth
   seq: number
+  cooldown: number
 }
 
 function liveSessionOf(ctx: Context, sessionId: string): unknown {
@@ -292,7 +296,7 @@ function liveSessionOf(ctx: Context, sessionId: string): unknown {
   }
 }
 
-function liveSuggestionSourceOf(ctx: Context, sessionId: string): LiveSuggestionSource | null {
+function liveSuggestionSourceOf(ctx: Context, sessionId: string, settings: GaugeSettings): LiveSuggestionSource | null {
   const session = asRecord(liveSessionOf(ctx, sessionId))
   if (session === null) return null
   try {
@@ -307,8 +311,9 @@ function liveSuggestionSourceOf(ctx: Context, sessionId: string): LiveSuggestion
       session,
       { contextPressure: input => pressure.call(meter, input) },
       projections as Parameters<typeof gaugeReadingOf>[2],
+      gaugeThresholdsOf(settings),
     ).health
-    return { health, seq: rawSeq }
+    return { health, seq: rawSeq, cooldown: settings.suggestionCooldownSeqs }
   } catch {
     return null
   }
@@ -342,26 +347,28 @@ export function watchHandoffRoute(ctx: Context, options: HandoffRouteOptions = {
   const randomOf = options.random ?? (() => randomBytes(6).toString('hex'))
   const locks = new Map<string, Promise<void>>()
   const suggestions = new Map<string, HandoffSuggestionMemory>()
+  const sourceOf = (sessionId: string): LiveSuggestionSource | null =>
+    liveSuggestionSourceOf(ctx, sessionId, readGaugeSettings(options.config))
 
   const suggestion = (sessionId: string): HandoffSuggestionValue => {
-    const source = liveSuggestionSourceOf(ctx, sessionId)
+    const source = sourceOf(sessionId)
     if (source === null) return handoffSuggestionUnavailable()
-    const next = handoffSuggestionStateOf(source.health, source.seq, suggestions.get(sessionId) ?? null)
+    const next = handoffSuggestionStateOf(source.health, source.seq, suggestions.get(sessionId) ?? null, source.cooldown)
     rememberSuggestion(suggestions, sessionId, next.memory)
     return next.value
   }
 
   const dismiss = (sessionId: string): HandoffSuggestionValue => {
-    const source = liveSuggestionSourceOf(ctx, sessionId)
+    const source = sourceOf(sessionId)
     if (source === null) return handoffSuggestionUnavailable()
-    const current = handoffSuggestionStateOf(source.health, source.seq, suggestions.get(sessionId) ?? null)
+    const current = handoffSuggestionStateOf(source.health, source.seq, suggestions.get(sessionId) ?? null, source.cooldown)
     if (current.memory === null) {
       rememberSuggestion(suggestions, sessionId, null)
       return current.value
     }
     const memory = dismissHandoffSuggestion(current.memory, source.seq)
     rememberSuggestion(suggestions, sessionId, memory)
-    return handoffSuggestionStateOf(source.health, source.seq, memory).value
+    return handoffSuggestionStateOf(source.health, source.seq, memory, source.cooldown).value
   }
 
   const status = async (sessionId: string, expectedHash: string | null | undefined): Promise<HandoffStatusValue> => {
@@ -424,7 +431,7 @@ export function watchHandoffRoute(ctx: Context, options: HandoffRouteOptions = {
       const archived = current === null ? null : await archiveCurrentFile(workspace, current.text, now)
       await writeAtomic(workspace, finalText, randomOf())
       const previous = suggestions.get(sessionId)
-      const cooldownSeq = liveSuggestionSourceOf(ctx, sessionId)?.seq ?? session.seq
+      const cooldownSeq = sourceOf(sessionId)?.seq ?? session.seq
       rememberSuggestion(suggestions, sessionId, {
         active: false,
         level: previous?.level ?? 'watch',

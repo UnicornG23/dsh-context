@@ -15,3 +15,6 @@
 .lc-settings-textarea:focus { border-color: var(--dsw-alias-state-business-primary); }
 .lc-settings-textarea:disabled { opacity: 0.5; cursor: default; }
 .lc-settings-textarea::placeholder { color: var(--dsw-alias-label-dimmed); }
+.lc-settings-number { width: 88px; box-sizing: border-box; height: 36px; padding: 0 10px; border: var(--lc-line-strong, 1px solid var(--dsw-alias-border-l2)); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-layer-3); color: var(--dsw-alias-label-primary); font: inherit; font-size: 14px; outline: none; transition: border-color var(--ds-transition-duration, 0.2s) var(--ds-ease-in-out, ease-in-out); }
+.lc-settings-number:focus { border-color: var(--dsw-alias-state-business-primary); }
+.lc-settings-number:disabled { opacity: 0.5; cursor: default; }

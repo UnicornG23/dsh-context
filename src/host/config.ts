@@ -1,5 +1,6 @@
 import z from '@deepseek-ai/schemastery'
 import type { PluginSettings } from '../shared/types'
+import { DEFAULT_GAUGE_SETTINGS, GAUGE_CONFIG_LIMITS } from '../shared/gaugeConfig'
 import { RECENT_STEP_ROWS } from '../shared/panel'
 
 export const DEFAULT_BOUNDS = {
@@ -89,6 +90,26 @@ export const Config = z.object({
   promptPrefix: volatileField(z.string().default('').loose()),
   promptSuffix: volatileField(z.string().default('').loose()),
   agentSignal: volatileField(z.union(['off', 'tool-only', 'event-opt-in']).default('tool-only').loose()),
+  gaugeWatchPressure: volatileField(z.number()
+    .min(GAUGE_CONFIG_LIMITS.gaugeWatchPressure.min)
+    .max(GAUGE_CONFIG_LIMITS.gaugeWatchPressure.max)
+    .step(1)
+    .default(DEFAULT_GAUGE_SETTINGS.watchPressure)),
+  gaugeHandoffPressure: volatileField(z.number()
+    .min(GAUGE_CONFIG_LIMITS.gaugeHandoffPressure.min)
+    .max(GAUGE_CONFIG_LIMITS.gaugeHandoffPressure.max)
+    .step(1)
+    .default(DEFAULT_GAUGE_SETTINGS.handoffPressure)),
+  gaugeSuggestionCooldownSeqs: volatileField(z.number()
+    .min(GAUGE_CONFIG_LIMITS.gaugeSuggestionCooldownSeqs.min)
+    .max(GAUGE_CONFIG_LIMITS.gaugeSuggestionCooldownSeqs.max)
+    .step(1)
+    .default(DEFAULT_GAUGE_SETTINGS.suggestionCooldownSeqs)),
+  gaugeEventCooldownSeqs: volatileField(z.number()
+    .min(GAUGE_CONFIG_LIMITS.gaugeEventCooldownSeqs.min)
+    .max(GAUGE_CONFIG_LIMITS.gaugeEventCooldownSeqs.max)
+    .step(1)
+    .default(DEFAULT_GAUGE_SETTINGS.eventCooldownSeqs)),
 })
 
 export function resolveBounds(config: Config | undefined): FoldBounds {
