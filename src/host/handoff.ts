@@ -163,13 +163,13 @@ async function lstatOrNull(target: string): Promise<Stats | null> {
   }
 }
 
-interface HandoffFileState {
+export interface HandoffFileState {
   text: string
   hash: string
   mtime: number
 }
 
-async function readHandoffFile(workspace: string): Promise<HandoffFileState | null> {
+export async function readHandoffFile(workspace: string): Promise<HandoffFileState | null> {
   const target = join(workspace, HANDOFF_FILE_NAME)
   try {
     const info = await lstatOrNull(target)

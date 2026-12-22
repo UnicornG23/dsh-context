@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import { computeGaugeHealth, gaugeHintText, occupancyOf, occupancyPercent, readAgentSignalMode, shouldInjectGauge, type GaugeHealth } from '../shared/gauge'
 import type { ContextPressure, ContextTimeline } from '../shared/types'
+import { makeHandoffTool } from './handoffTool'
 
 const GAUGE_TOOL_NAME = 'context_gauge'
 
@@ -214,31 +215,46 @@ export function applyAgentSignal(ctx: Context, config: GaugeConfig): void {
     const sessions = (inner as unknown as { sessions?: SessionsFace }).sessions
     const tokenMeter = (inner as unknown as { tokenMeter?: TokenMeterFace }).tokenMeter
     if (tools === undefined || sessions === undefined || tokenMeter === undefined) return
-    let dispose: (() => void) | null = null
+    let disposeGauge: (() => void) | null = null
+    let disposeHandoff: (() => void) | null = null
+    const disposeTools = (): void => {
+      if (disposeGauge !== null) {
+        const current = disposeGauge
+        disposeGauge = null
+        current()
+      }
+      if (disposeHandoff !== null) {
+        const current = disposeHandoff
+        disposeHandoff = null
+        current()
+      }
+    }
     const sync = (): void => {
       const enabled = readAgentSignalMode(config.agentSignal) !== 'off'
-      if (enabled) {
-        if (dispose === null) {
-          try {
-            dispose = tools.register(makeGaugeTool(sessions, tokenMeter, projections))
-          } catch (error) {
-            dispose = null
-            ;(ctx as unknown as { logger: { warn(message: string): void } }).logger.warn(`dsh-context: gauge tool registration failed: ${String(error)}`)
-          }
+      if (!enabled) {
+        disposeTools()
+        return
+      }
+      if (disposeGauge === null) {
+        try {
+          disposeGauge = tools.register(makeGaugeTool(sessions, tokenMeter, projections))
+        } catch (error) {
+          disposeGauge = null
+          ;(ctx as unknown as { logger: { warn(message: string): void } }).logger.warn(`dsh-context: gauge tool registration failed: ${String(error)}`)
         }
-      } else if (dispose !== null) {
-        const current = dispose
-        dispose = null
-        current()
+      }
+      if (disposeHandoff === null) {
+        try {
+          disposeHandoff = tools.register(makeHandoffTool(sessions))
+        } catch (error) {
+          disposeHandoff = null
+          ;(ctx as unknown as { logger: { warn(message: string): void } }).logger.warn(`dsh-context: handoff tool registration failed: ${String(error)}`)
+        }
       }
     }
     sync()
     inner.effect(() => onCtx.on('loader/volatile-update', sync), 'dsh-context: gauge mode')
-    inner.effect(() => () => {
-      const current = dispose
-      dispose = null
-      if (current !== null) current()
-    }, 'dsh-context: gauge tool')
+    inner.effect(() => disposeTools, 'dsh-context: gauge tools')
   })
   ctx.inject(['sessions', 'tokenMeter'] as never, (inner: Context) => {
     const sessions = (inner as unknown as { sessions?: SessionsFace }).sessions
