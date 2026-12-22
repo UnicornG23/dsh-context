@@ -132,6 +132,24 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
   - Not included yet: model-facing handoff wording (the `[gauge]` hint stays neutral),
     configurable cooldown/thresholds (M3), persistence of suggestion memory across
     plugin reloads, and compaction / goal / todo triggers.
+- **Read-only `context_handoff` tool (M1 wrap-up, 2026-12-22)**:
+  - `src/host/handoffTool.ts` registers a second read-only model tool,
+    `context_handoff`, alongside `context_gauge` whenever `agentSignal` is not `off`; it
+    is disposed with the gauge tool when the mode switches to `off`.
+  - The tool resolves the workspace from `session.header.cwd`, reuses `readHandoffFile`
+    (regular-file and symlink checks), and returns the front-matter status,
+    `handoff_id`, content hash, stale flag, and clipped `title`, `goal`, `state`, and
+    `next action` lines. Invalid handoffs return their first three issues and any
+    front-matter handoff id; missing files return the path; lookup, read, and format
+    failures return `{ ok: false }` text. Nothing is written.
+  - Session staleness: the first existing `HANDOFF.md` hash per session is kept in a
+    64-entry bounded map inside the tool instance; later hash changes (or a removed
+    file) return `stale: true` plus a note to start a new session, and restoring the
+    original content clears it. The baseline is recorded on the first tool call, not at
+    session start, and resets when the tool is re-registered (mode off/on, plugin
+    reload).
+  - Tests: `tests/host/handoffTool.spec.ts`; `tests/host/agentSignal.spec.ts` covers
+    both tools, per-tool registration failures, reloads, and disposal.
 - **Manual HANDOFF flow (M1, 2026-12-21)**:
   - Shared protocol `src/shared/handoff.ts`: front matter and nine English sections
     (`Goal`, `State`, `Done`, `Verified`, `Decisions`, `Blockers & Assumptions`,
@@ -151,10 +169,9 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
     Current Context card, and the `/context` modal; an editable draft modal with
     regenerate/cancel/confirm, validation and conflict errors, and a copyable
     new-session message after success; 8 locales.
-  - Limits: optional read-only handoff tool, automatic new-session creation,
-    `MEMORY.md`, RAGFlow, 10-session offline replay, and the real
-    handoff drill are still pending. `status.stale` compares only a caller-supplied
-    expected hash; drafts report `stale: false`.
+  - Limits: automatic new-session creation, `MEMORY.md`, RAGFlow, 10-session offline
+    replay, and session-start hash recording are still pending. `status.stale` compares
+    only a caller-supplied expected hash; drafts report `stale: false`.
 - **Review fixes**: listener cleanup on injected-service reloads, pre-step messages via
   `decision.messages`, pressure/occupancy aligned with the Context panel, `snapshotEvents`
   instead of the deprecated `eventAt`, subagent and interrupted-step filtering, neutral
@@ -170,15 +187,22 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
   event-mode triggers still need a real-session check.
   The renderer log had repeated React #185 subscriber errors since long before this
   install, so they are not specific to this fork.
+- **Live addendum (2026-12-21/22)**: the user confirmed the first live handoff drill: a
+  yellow health light and the suggestion strip at 68.2% pressure
+  ("Context is at 68%. Consider recording a checkpoint." with Dismiss) led to recording
+  `HANDOFF.md` and starting the current session from it. After the plugin was reloaded
+  on 2026-12-22, `context_gauge` returned `healthy` at 37.4% pressure with 98% session
+  cache hit; mode switching and the `event-opt-in` trigger still need a live check, and
+  `context_handoff` has unit coverage only so far.
 - **Tests**: `tests/shared/gauge.spec.ts`, `tests/host/agentSignal.spec.ts`,
   `tests/shared/handoff.spec.ts`, `tests/host/handoff.spec.ts`,
   `tests/client/handoff.spec.ts`, `tests/client/components/handoff.spec.ts`, plus updates
   to config, settings, and context panel specs. Compatibility notes for these additions
   are in `docs/compatibility.md`.
-- **Not included yet**: `MEMORY.md`, the optional read-only handoff tool, auto new-session
-  creation, RAGFlow adapter, configurable thresholds/cooldown, suggestion-memory
-  persistence, compaction / goal / todo triggers, and live mode-switching /
-  event-trigger / first handoff-drill confirmation.
+- **Not included yet**: `MEMORY.md`, auto new-session creation, RAGFlow adapter,
+  configurable thresholds/cooldown, suggestion-memory persistence, compaction / goal /
+  todo triggers, session-start handoff hash recording, and live mode-switching /
+  event-trigger checks.
 
 ## Local verification notes (2026-12-21)
 
@@ -205,6 +229,9 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
   write + archive, first-session message copy
 - [x] HANDOFF M2 suggestions: health-light / output-shrink triggers, 8-seq cooldown,
   dismiss, and live-session text-filtered readings
-- [ ] HANDOFF M1/M2 wrap-up: live handoff drill, 10-session replay, optional read-only
-  tool, auto new session, MEMORY.md, suggestion-memory persistence, and live reload check
+- [x] read-only `context_handoff` tool (M1 wrap-up): HANDOFF status, summary, stale
+  note, and session baseline map
+- [ ] HANDOFF M1/M2 wrap-up: 10-session replay, auto new session, MEMORY.md,
+  suggestion-memory persistence, session-start handoff hash recording, and live
+  mode-switching / event-trigger verification
 - [ ] RAGFlow adapter
