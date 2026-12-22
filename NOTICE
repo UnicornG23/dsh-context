@@ -1,0 +1,8 @@
+dsh-context-gauge
+Copyright 2026 UnicornG23
+
+This product includes software derived from dsh-context
+(https://github.com/bowenliang123/dsh-context), version 0.97.0,
+Copyright 2025 bowenliang123, licensed under the Apache License, Version 2.0.
+
+Fork modifications and their rationale are described in FORK.md.

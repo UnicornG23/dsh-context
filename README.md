@@ -1,3 +1,5 @@
+> **Fork notice:** This repository is a fork of [bowenliang123/dsh-context](https://github.com/bowenliang123/dsh-context) (Apache-2.0, imported at v0.97.0). Fork-specific work — the bidirectional context gauge, health light, and manual handoff flow — is documented in [FORK.md](FORK.md). The README below is the upstream project's README.
+
 ![Social preview](https://cdn.jsdelivr.net/gh/bowenliang123/dsh-context@main/docs/social-preview.png)
 
 # dsh-context

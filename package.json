@@ -43,7 +43,8 @@
     "lib/index.js",
     "lib/index.d.ts",
     "cordis.patch.yml",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE"
   ],
   "scripts": {
     "build": "tsdown",
