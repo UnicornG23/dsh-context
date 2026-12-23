@@ -50,11 +50,12 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
 
 - **`agentSignal` switch** (new "Model Signal" settings group, 8 locales, default
   `tool-only`):
-  - `off`: no gauge tool, no injected messages.
+  - `off`: no model-facing tools, no injected messages.
   - `tool-only`: one read-only tool `context_gauge` returning health, the shared
     context-pressure projection, cumulative session cache hit, and the recent
-    output-vs-baseline trend.
-  - `event-opt-in`: the same tool plus one `agent/pre-step` message appended to
+    output-vs-baseline trend (later milestones add `context_handoff` and
+    `context_memory` in the same non-`off` modes).
+  - `event-opt-in`: the same tools plus one `agent/pre-step` message appended to
     `decision.messages` only for main sessions with `step > 1`, when text-bearing output
     is shrinking and pressure is at least 60%; cooldown is 8 session `seq` steps.
     Tool-only steps and interrupted assistant messages do not count toward the trend. The
@@ -108,8 +109,9 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
     memory in a 64-entry map. Missing, broken, or seq-less sources return an unavailable
     value instead of an error. Dismiss is idempotent: it only starts a cooldown from an
     active memory, so repeated dismissals and multiple surfaces do not extend it.
-    Confirming a handoff records the same cooldown on the host for that session. Memory
-    is process-local and starts fresh after a plugin reload.
+    Confirming a handoff records the same cooldown on the host for that session. At this
+    milestone the memory was process-local and started fresh after a plugin reload
+    (persisted since 2026-12-23; see below).
   - Client `HandoffEntry` takes optional `health` and `seq` props. When `health` is
     supplied it queries the host suggestion on every session/health-level/seq change
     (the host reading decides whether a suggestion shows; the client health level is not
@@ -131,11 +133,11 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
     `tests/host/handoff.spec.ts`, `tests/client/handoff.spec.ts`, and
     `tests/client/components/handoff.spec.ts`.
   - Not included yet: model-facing handoff wording (the `[gauge]` hint stays neutral),
-    persistence of suggestion memory across plugin reloads, and compaction / goal /
-    todo triggers.
+    persistence of suggestion memory across plugin reloads (added 2026-12-23), and
+    compaction / goal / todo triggers.
 - **Read-only `context_handoff` tool (M1 wrap-up, 2026-12-22)**:
-  - `src/host/handoffTool.ts` registers a second read-only model tool,
-    `context_handoff`, alongside `context_gauge` whenever `agentSignal` is not `off`; it
+  - `src/host/handoffTool.ts` registers a read-only model tool, `context_handoff`,
+    alongside `context_gauge` whenever `agentSignal` is not `off`; it
     is disposed with the gauge tool when the mode switches to `off`.
   - The tool resolves the workspace from `session.header.cwd`, reuses `readHandoffFile`
     (regular-file and symlink checks), and returns the front-matter status,
@@ -200,9 +202,10 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
   `tests/client/handoff.spec.ts`, `tests/client/components/handoff.spec.ts`, plus updates
   to config, settings, and context panel specs. Compatibility notes for these additions
   are in `docs/compatibility.md`.
-- **Not included yet**: `MEMORY.md`, auto new-session creation, RAGFlow adapter,
-  suggestion-memory persistence, compaction / goal / todo triggers, session-start
-  handoff hash recording, and live mode-switching / event-trigger checks.
+- **Not included yet**: auto new-session creation, RAGFlow adapter, compaction / goal /
+  todo triggers, session-start handoff/MEMORY hash recording (both tools record
+  baselines on their first call), an in-plugin `MEMORY.md` editor, and live
+  mode-switching / event-trigger checks.
 - **10-session replay of handoff suggestions (M2 wrap-up, 2026-12-22)**:
   - Method: replayed 10 main sessions from the local v4 session store (41,677 events,
     5,138 assistant steps, 1,551 text-bearing steps, 897 user messages). `pressurePct`
@@ -252,6 +255,41 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
   - Tests: new `tests/shared/gaugeConfig.spec.ts` and
     `tests/client/contextHealth.spec.ts`, plus config, agentSignal, handoff route,
     settings, and settings-card updates.
+- **Workspace `MEMORY.md` support (M2 wrap-up, 2026-12-23)**:
+  - `src/shared/memory.ts` validates the user-maintained `<workspace>/MEMORY.md` index:
+    non-empty, at most 200 lines and 32 KiB, no secrets (the handoff secret scan), and
+    extracts sorted `MEMORY.<topic>.md` references. Topic files are not loaded
+    automatically; the model reads them with its normal file tools when needed.
+  - New read-only tool `context_memory` (`src/host/memoryTool.ts`) is registered with
+    `context_gauge` and `context_handoff` in every non-`off` mode (same injected tools
+    scope, which requires `tools`, `sessions`, and `tokenMeter` like the other two). It
+    resolves the workspace from `session.header.cwd`, rejects symlinks/non-files, returns
+    the path, hash, line/byte counts, topics, and the memory text (clipped at 8000
+    characters), or the validation issues for an invalid file.
+  - Once a session successfully reads `MEMORY.md`, its hash is kept in a 64-entry map per
+    tool instance; later edits or removal return `stale: true` with a new-session note and
+    do not reload the changed text. Restoring the original hash reads normally again. An
+    invalid first read records no baseline, so fixing the file before the first valid read
+    still works. The baseline is recorded on the first valid tool call rather than at
+    session start and resets when the tool is re-registered.
+  - The handoff `confirm` new-session message adds a `Long-term memory: <path>` line when
+    a readable `MEMORY.md` exists; missing or unreadable memory is ignored without
+    failing the confirm.
+  - Not included: an in-plugin `MEMORY.md` editor/draft/confirm flow (the file stays
+    user-maintained), automatic writes, automatic topic loading, and RAGFlow.
+- **Persisted handoff suggestion memory (M2 wrap-up, 2026-12-23)**:
+  - `src/host/suggestionStore.ts` persists the bounded (64-session) suggestion memory map
+    as versioned JSON under `<DSH_HOME or ~/.dsh>/storages/dsh-context/handoff-suggestions.json`
+    with an atomic tmp+rename save; loaded entries are validated, deduped, and capped to
+    the last 64; missing/corrupt files and load/save failures are ignored.
+  - `watchHandoffRoute` accepts `suggestionMemoryStore` (the plugin passes the disk store
+    from `index.ts`; tests inject fakes). Memory loads on route setup and is saved only
+    when an entry actually changes (activation, level change, dismiss, confirm cooldown,
+    recovery clear), so suggestion polling does not churn the file.
+  - Plugin reloads / DSH restarts keep the dismiss/cooldown state across sessions.
+  - Tests: new `tests/shared/memory.spec.ts`, `tests/host/memoryTool.spec.ts`, and
+    `tests/host/suggestionStore.spec.ts`; `tests/host/handoff.spec.ts`,
+    `tests/host/agentSignal.spec.ts`, and `tests/shared/handoff.spec.ts` extended.
 
 ## Local verification notes (2026-12-21)
 
@@ -283,7 +321,9 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
 - [x] HANDOFF M2 wrap-up: 10-session offline replay of handoff suggestions (2026-12-22)
 - [x] HANDOFF M2 wrap-up: configurable gauge thresholds and suggestion/event cooldowns
   (2026-12-22)
-- [ ] HANDOFF M1/M2 wrap-up: auto new session, MEMORY.md, suggestion-memory
-  persistence, session-start handoff hash recording, and live mode-switching /
-  event-trigger verification
+- [x] HANDOFF M2 wrap-up: workspace MEMORY.md support via read-only `context_memory` tool
+  (2026-12-23)
+- [x] HANDOFF M2 wrap-up: persisted handoff suggestion memory across reloads (2026-12-23)
+- [ ] HANDOFF M1/M2 wrap-up: auto new session, session-start handoff hash recording,
+  and live mode-switching / event-trigger verification
 - [ ] RAGFlow adapter
