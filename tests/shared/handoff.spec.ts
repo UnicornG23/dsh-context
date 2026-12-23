@@ -285,7 +285,7 @@ describe('handoff secret scanning', () => {
     ['aws-access-key', 'AKIAABCDEFGHIJKLMNOP'],
     ['jwt', 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnop'],
     ['bearer-token', 'Bearer abcdefghijklmnopqrstuvwxyz'],
-    ['google-api-key', 'AIzaSyA1234567890abcdefghijklmnopqrstuv'],
+    ['google-api-key', ['AIza', 'SyA1234567890abcdefghijklmnopqrstuv'].join('')],
     ['gitlab-token', 'glpat-abcdefghijklmnopqrstuv'],
   ]
   test('detects each supported secret pattern with its line number and blocks parsing', () => {
