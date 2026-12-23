@@ -13,7 +13,8 @@ import {
 
 function health(level: GaugeHealth['level'], shrink = false): GaugeHealth {
   const pressurePct = level === 'watch' ? 65 : level === 'handoff' ? 70 : null
-  return { level, pressurePct, shrink, baseline: shrink ? 200 : null, recent: shrink ? [40, 45] : [] }
+  const tokens = level === 'watch' ? 420_000 : level === 'handoff' ? 700_000 : null
+  return { level, tokens, pressurePct, shrink, baseline: shrink ? 200 : null, recent: shrink ? [40, 45] : [] }
 }
 
 function memory(over: Partial<HandoffSuggestionMemory> = {}): HandoffSuggestionMemory {

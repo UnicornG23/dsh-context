@@ -768,7 +768,7 @@ function headOf(over: Partial<Headline> = {}): Headline {
 }
 
 function healthOf(level: GaugeHealth['level']): GaugeHealth {
-  return { level, pressurePct: 70, shrink: false, baseline: null, recent: [] }
+  return { level, tokens: 420_000, pressurePct: 70, shrink: false, baseline: null, recent: [] }
 }
 
 describe('CurrentComposition header', () => {

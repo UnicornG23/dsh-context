@@ -3,6 +3,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { computeGaugeHealth, gaugeHintText, occupancyOf, occupancyPercent, readAgentSignalMode, shouldInjectGauge, GAUGE_THRESHOLDS, type GaugeHealth, type GaugeThresholds } from '../shared/gauge'
 import { gaugeThresholdsOf, readGaugeSettings, type GaugeConfigKey } from '../shared/gaugeConfig'
 import type { ContextPressure, ContextTimeline } from '../shared/types'
+import { makeHandoffDraftTool } from './handoffDraftTool'
 import { makeHandoffTool } from './handoffTool'
 import { makeMemoryTool } from './memoryTool'
 
@@ -131,7 +132,12 @@ function scanOf(session: SessionLike): ScanState {
   return state
 }
 
-function pressurePctOf(session: SessionLike, tokenMeter: TokenMeterFace, projections?: ProjectionsFace): number | null {
+interface OccupancyReading {
+  tokens: number | null
+  pct: number | null
+}
+
+function occupancyReadingOf(session: SessionLike, tokenMeter: TokenMeterFace, projections?: ProjectionsFace): OccupancyReading {
   let pressure: ContextPressure | null = null
   let timeline: ContextTimeline | null = null
   if (projections !== undefined) {
@@ -148,12 +154,15 @@ function pressurePctOf(session: SessionLike, tokenMeter: TokenMeterFace, project
       pressure = asRecord(tokenMeter.contextPressure(session))
     } catch {}
   }
-  if (timeline !== null) return occupancyOf(timeline, pressure).pct
-  if (pressure === null) return null
+  if (timeline !== null) {
+    const occupancy = occupancyOf(timeline, pressure)
+    return { tokens: occupancy.tokens, pct: occupancy.pct }
+  }
+  if (pressure === null) return { tokens: null, pct: null }
   const tokens = pressure.projectedTokens ?? pressure.pressureTokens
   const window = pressure.contextWindow
-  if (tokens === undefined || window === undefined || window <= 0) return null
-  return occupancyPercent(tokens, window)
+  const pct = tokens !== undefined && window !== undefined && window > 0 ? occupancyPercent(tokens, window) : null
+  return { tokens: tokens ?? null, pct }
 }
 
 export function gaugeReadingOf(
@@ -163,22 +172,24 @@ export function gaugeReadingOf(
   thresholds: GaugeThresholds = GAUGE_THRESHOLDS,
 ): GaugeReading {
   const scan = scanOf(session)
-  const pressurePct = pressurePctOf(session, tokenMeter, projections)
+  const occupancy = occupancyReadingOf(session, tokenMeter, projections)
   const denominator = scan.input + scan.cacheRead + scan.cacheWrite
   const cacheHitPct = denominator > 0 ? scan.cacheRead / denominator * 100 : null
-  return { health: computeGaugeHealth({ pressurePct, outputs: scan.outputs }, thresholds), cacheHitPct }
+  const health = computeGaugeHealth({ tokens: occupancy.tokens, pressurePct: occupancy.pct, outputs: scan.outputs }, thresholds)
+  return { health, cacheHitPct }
 }
 
-export function gaugeReadingText(reading: GaugeReading, thresholds: GaugeThresholds = GAUGE_THRESHOLDS): string {
+export function gaugeReadingText(reading: GaugeReading): string {
   const { health } = reading
   const pressure = health.pressurePct === null ? 'unknown' : `${health.pressurePct.toFixed(1)}%`
+  const tokens = health.tokens === null ? 'unknown' : `${String(Math.round(health.tokens))} tokens`
   const cache = reading.cacheHitPct === null ? 'unknown' : `${reading.cacheHitPct.toFixed(0)}%`
   const recent = health.recent.length > 0 ? health.recent.map(value => Math.round(value)).join(', ') : '—'
   const trend = health.baseline === null
     ? `outputs: ${recent} tokens`
     : `outputs: ${recent} tokens vs baseline ${Math.round(health.baseline)}`
-  const lines = [`context gauge: ${health.level}`, `pressure: ${pressure} | session cache hit: ${cache}`, trend]
-  if (shouldInjectGauge(health, thresholds)) lines.push(gaugeHintText(health))
+  const lines = [`context gauge: ${health.level}`, `pressure: ${tokens} (${pressure}) | session cache hit: ${cache}`, trend]
+  if (shouldInjectGauge(health)) lines.push(gaugeHintText(health))
   return lines.join('\n')
 }
 
@@ -208,7 +219,7 @@ function makeGaugeTool(
       if (session === undefined) return { ok: false, text: 'Current session is unavailable.' }
       try {
         const thresholds = gaugeThresholdsOf(readGaugeSettings(config))
-        return { ok: true, text: gaugeReadingText(gaugeReadingOf(session, tokenMeter, projections, thresholds), thresholds) }
+        return { ok: true, text: gaugeReadingText(gaugeReadingOf(session, tokenMeter, projections, thresholds)) }
       } catch (error) {
         return { ok: false, text: `Context gauge failed: ${error instanceof Error ? error.message : String(error)}` }
       }
@@ -227,6 +238,7 @@ export function applyAgentSignal(ctx: Context, config: GaugeConfig): void {
     let disposeGauge: (() => void) | null = null
     let disposeHandoff: (() => void) | null = null
     let disposeMemory: (() => void) | null = null
+    let disposeDraft: (() => void) | null = null
     const disposeTools = (): void => {
       if (disposeGauge !== null) {
         const current = disposeGauge
@@ -241,6 +253,11 @@ export function applyAgentSignal(ctx: Context, config: GaugeConfig): void {
       if (disposeMemory !== null) {
         const current = disposeMemory
         disposeMemory = null
+        current()
+      }
+      if (disposeDraft !== null) {
+        const current = disposeDraft
+        disposeDraft = null
         current()
       }
     }
@@ -274,6 +291,14 @@ export function applyAgentSignal(ctx: Context, config: GaugeConfig): void {
           ;(ctx as unknown as { logger: { warn(message: string): void } }).logger.warn(`dsh-context: memory tool registration failed: ${String(error)}`)
         }
       }
+      if (disposeDraft === null) {
+        try {
+          disposeDraft = tools.register(makeHandoffDraftTool(sessions))
+        } catch (error) {
+          disposeDraft = null
+          ;(ctx as unknown as { logger: { warn(message: string): void } }).logger.warn(`dsh-context: handoff draft tool registration failed: ${String(error)}`)
+        }
+      }
     }
     sync()
     inner.effect(() => onCtx.on('loader/volatile-update', sync), 'dsh-context: gauge mode')
@@ -297,7 +322,7 @@ export function applyAgentSignal(ctx: Context, config: GaugeConfig): void {
         const settings = readGaugeSettings(config)
         const thresholds = gaugeThresholdsOf(settings)
         const reading = gaugeReadingOf(session, tokenMeter, projections, thresholds)
-        if (!shouldInjectGauge(reading.health, thresholds)) return decision
+        if (!shouldInjectGauge(reading.health)) return decision
         const seq = finiteOf(Number(session.seq)) ?? 0
         const previous = lastInjected.get(session)
         if (previous !== undefined && seq - previous < settings.eventCooldownSeqs) return decision

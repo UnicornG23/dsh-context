@@ -56,10 +56,10 @@ describe('handoff route: suggestions', () => {
     }
     const serviceGetters: Record<string, () => unknown> = {
       sessions: () => options.sessions ?? { get: (id: string) => id === 'sess-1' ? session : undefined },
-      tokenMeter: () => options.meter ?? { contextPressure: () => ({ pressureTokens: 650, contextWindow: 1000 }) },
+      tokenMeter: () => options.meter ?? { contextPressure: () => ({ pressureTokens: 650_000, contextWindow: 1_000_000 }) },
     }
     return armed(() => Promise.resolve(null), {
-      ...options.config === undefined ? {} : { config: options.config },
+      config: options.config ?? { gaugeWatchTokens: 600_000, gaugeHandoffTokens: 800_000 },
       ...options.store === undefined ? {} : { suggestionMemoryStore: options.store },
     }, serviceGetters)
   }
@@ -67,7 +67,7 @@ describe('handoff route: suggestions', () => {
   test('suggests a watch checkpoint and upgrades to shrink handoff while active', async () => {
     const events = [...steady]
     let seq = 10
-    let pressureTokens = 650
+    let pressureTokens = 650_000
     const session = {
       get seq() { return seq },
       header: {},
@@ -75,7 +75,7 @@ describe('handoff route: suggestions', () => {
     }
     const h = suggestionRoute({
       session,
-      meter: { contextPressure: () => ({ pressureTokens, contextWindow: 1000 }) },
+      meter: { contextPressure: () => ({ pressureTokens, contextWindow: 1_000_000 }) },
     })
     const watch = valueOf(await h.call({ action: 'suggestion', sessionId: 'sess-1' }))
     assert.deepEqual(watch, {
@@ -95,7 +95,7 @@ describe('handoff route: suggestions', () => {
     assert.equal(stillWatch.shrink, false)
     events.push(assistantEvent(40), assistantEvent(45))
     seq = 12
-    pressureTokens = 700
+    pressureTokens = 700_000
     const upgraded = valueOf(await h.call({ action: 'suggestion', sessionId: 'sess-1' }))
     assert.equal(upgraded.active, true)
     assert.equal(upgraded.level, 'handoff')
@@ -112,7 +112,7 @@ describe('handoff route: suggestions', () => {
   test('dismisses with a seq cooldown, re-arms afterwards, and resets after recovery', async () => {
     const events = [assistantEvent(200), assistantEvent(200), assistantEvent(40), assistantEvent(45)]
     let seq = 20
-    let pressureTokens = 700
+    let pressureTokens = 700_000_000
     const session = {
       get seq() { return seq },
       header: {},
@@ -120,7 +120,7 @@ describe('handoff route: suggestions', () => {
     }
     const h = suggestionRoute({
       session,
-      meter: { contextPressure: () => ({ pressureTokens, contextWindow: 1000 }) },
+      meter: { contextPressure: () => ({ pressureTokens, contextWindow: 1_000_000 }) },
     })
     const first = valueOf(await h.call({ action: 'suggestion', sessionId: 'sess-1' }))
     assert.equal(first.active, true)
@@ -150,7 +150,7 @@ describe('handoff route: suggestions', () => {
     assert.equal(ready.level, 'handoff')
     assert.equal(ready.reason, 'shrink')
     assert.equal(ready.cooldownRemaining, 0)
-    pressureTokens = 500
+    pressureTokens = 500_000
     const healthy = valueOf(await h.call({ action: 'suggestion', sessionId: 'sess-1' }))
     assert.deepEqual(healthy, {
       active: false,
@@ -163,7 +163,7 @@ describe('handoff route: suggestions', () => {
     })
     const dismissedHealthy = valueOf(await h.call({ action: 'dismiss', sessionId: 'sess-1' }))
     assert.equal(dismissedHealthy.reason, 'healthy')
-    pressureTokens = 700
+    pressureTokens = 700_000
     const again = valueOf(await h.call({ action: 'suggestion', sessionId: 'sess-1' }))
     assert.equal(again.active, true)
     assert.equal(again.reason, 'shrink')
@@ -181,8 +181,8 @@ describe('handoff route: suggestions', () => {
   test('honors configured thresholds and suggestion cooldown', async () => {
     const highThresholds = suggestionRoute({
       session: { seq: 30, header: {}, snapshotEvents: () => steady },
-      meter: { contextPressure: () => ({ pressureTokens: 650, contextWindow: 1000 }) },
-      config: { gaugeWatchPressure: 70, gaugeHandoffPressure: 90 },
+      meter: { contextPressure: () => ({ pressureTokens: 650_000, contextWindow: 1_000_000 }) },
+      config: { gaugeWatchTokens: 700_000, gaugeHandoffTokens: 900_000 },
     })
     const below = valueOf(await highThresholds.call({ action: 'suggestion', sessionId: 'sess-1' }))
     assert.equal(below.active, false)
@@ -192,8 +192,8 @@ describe('handoff route: suggestions', () => {
     const session = { seq: 30, header: {}, snapshotEvents: () => steady }
     const longCooldown = suggestionRoute({
       session,
-      meter: { contextPressure: () => ({ pressureTokens: 650, contextWindow: 1000 }) },
-      config: { gaugeWatchPressure: 60, gaugeHandoffPressure: 80, gaugeSuggestionCooldownSeqs: 20 },
+      meter: { contextPressure: () => ({ pressureTokens: 650_000, contextWindow: 1_000_000 }) },
+      config: { gaugeWatchTokens: 600_000, gaugeHandoffTokens: 800_000, gaugeSuggestionCooldownSeqs: 20 },
     })
     const shown = valueOf(await longCooldown.call({ action: 'suggestion', sessionId: 'sess-1' }))
     assert.equal(shown.active, true)
@@ -218,7 +218,7 @@ describe('handoff route: suggestions', () => {
       },
     }
     let seq = 12
-    let pressureTokens = 650
+    let pressureTokens = 650_000
     const session = {
       get seq() { return seq },
       header: {},
@@ -226,7 +226,7 @@ describe('handoff route: suggestions', () => {
     }
     const h = suggestionRoute({
       session,
-      meter: { contextPressure: () => ({ pressureTokens, contextWindow: 1000 }) },
+      meter: { contextPressure: () => ({ pressureTokens, contextWindow: 1_000_000 }) },
       store,
     })
     const cooling = valueOf(await h.call({ action: 'suggestion', sessionId: 'sess-1' }))
@@ -242,7 +242,7 @@ describe('handoff route: suggestions', () => {
     assert.equal(dismissed.reason, 'dismissed')
     assert.deepEqual(saved[saved.length - 1], [['sess-1', { active: false, level: 'watch', lastSeq: 18, dismissed: true }]])
     seq = 19
-    pressureTokens = 400
+    pressureTokens = 400_000
     const healthy = valueOf(await h.call({ action: 'suggestion', sessionId: 'sess-1' }))
     assert.equal(healthy.reason, 'healthy')
     assert.deepEqual(saved[saved.length - 1], [], 'recovery clears the persisted memory')
@@ -251,13 +251,13 @@ describe('handoff route: suggestions', () => {
   test('tolerates suggestion store load and save failures', async () => {
     const loadFails = suggestionRoute({
       session: { seq: 10, header: {}, snapshotEvents: () => steady },
-      meter: { contextPressure: () => ({ pressureTokens: 650, contextWindow: 1000 }) },
+      meter: { contextPressure: () => ({ pressureTokens: 650_000, contextWindow: 1_000_000 }) },
       store: { load: () => { throw new Error('load failed') }, save: () => {} },
     })
     assert.equal(valueOf(await loadFails.call({ action: 'suggestion', sessionId: 'sess-1' })).active, true)
     const saveFails = suggestionRoute({
       session: { seq: 10, header: {}, snapshotEvents: () => steady },
-      meter: { contextPressure: () => ({ pressureTokens: 650, contextWindow: 1000 }) },
+      meter: { contextPressure: () => ({ pressureTokens: 650_000, contextWindow: 1_000_000 }) },
       store: { load: () => [], save: () => { throw new Error('save failed') } },
     })
     assert.equal(valueOf(await saveFails.call({ action: 'suggestion', sessionId: 'sess-1' })).active, true)
@@ -268,7 +268,7 @@ describe('handoff route: suggestions', () => {
     const session = { seq: 12, header: {}, snapshotEvents: () => steady }
     const route = {
       session,
-      meter: { contextPressure: () => ({ pressureTokens: 650, contextWindow: 1000 }) },
+      meter: { contextPressure: () => ({ pressureTokens: 650_000, contextWindow: 1_000_000 }) },
     }
     const first = suggestionRoute({ ...route, store: createSuggestionMemoryStore(join(dir, 'handoff-suggestions.json')) })
     assert.equal(valueOf(await first.call({ action: 'suggestion', sessionId: 'sess-1' })).active, true)
@@ -282,7 +282,7 @@ describe('handoff route: suggestions', () => {
 
   test('reports unavailable readings for missing, unsafe, or broken session sources', async () => {
     const noSessions = armed(() => Promise.resolve(null), {}, {
-      tokenMeter: () => ({ contextPressure: () => ({ pressureTokens: 650, contextWindow: 1000 }) }),
+      tokenMeter: () => ({ contextPressure: () => ({ pressureTokens: 650_000, contextWindow: 1_000_000 }) }),
     })
     assert.deepEqual(valueOf(await noSessions.call({ action: 'suggestion', sessionId: 'sess-1' })), unavailableSuggestion())
     assert.deepEqual(valueOf(await noSessions.call({ action: 'dismiss', sessionId: 'sess-1' })), unavailableSuggestion())
@@ -329,14 +329,14 @@ describe('handoff route: suggestions', () => {
     const session = { seq: 11, header: {}, snapshotEvents: () => steady }
     const h = armed(() => Promise.resolve(null), {}, {
       sessions: () => ({ get: () => session }),
-      tokenMeter: () => ({ contextPressure: () => ({ pressureTokens: 100, contextWindow: 1000 }) }),
+      tokenMeter: () => ({ contextPressure: () => ({ pressureTokens: 100_000, contextWindow: 1_000_000 }) }),
     }, {
-      snapshot: () => ({ values: { contextPressure: { projectedTokens: 65, pressureTokens: 61, contextWindow: 100 } } }),
+      snapshot: () => ({ values: { contextPressure: { projectedTokens: 500_000, pressureTokens: 450_000, contextWindow: 1_000_000 } } }),
     })
     const value = valueOf(await h.call({ action: 'suggestion', sessionId: 'sess-1' }))
     assert.equal(value.active, true)
     assert.equal(value.level, 'watch')
-    assert.equal(value.pressurePct, 65)
+    assert.equal(value.pressurePct, 50)
     assert.equal(value.seq, 11)
   })
 
@@ -359,7 +359,7 @@ describe('handoff route: suggestions', () => {
     }
     const h = armed(observe, { now: () => NOW, random: () => 'fixed', git: async () => ({}), suggestionMemoryStore: store }, {
       sessions: () => ({ get: () => live }),
-      tokenMeter: () => ({ contextPressure: () => ({ pressureTokens: 650, contextWindow: 1000 }) }),
+      tokenMeter: () => ({ contextPressure: () => ({ pressureTokens: 500_000, contextWindow: 1_000_000 }) }),
     })
     const before = valueOf(await h.call({ action: 'suggestion', sessionId: 'sess-1' }))
     assert.equal(before.active, true)
@@ -393,7 +393,7 @@ describe('handoff route: suggestions', () => {
     for (let index = 0; index < 66; index += 1) sessions.set(`s-${index}`, { seq: 5, header: {}, snapshotEvents: () => steady })
     const h = armed(() => Promise.resolve(null), {}, {
       sessions: () => ({ get: (id: string) => sessions.get(id) }),
-      tokenMeter: () => ({ contextPressure: () => ({ pressureTokens: 650, contextWindow: 1000 }) }),
+      tokenMeter: () => ({ contextPressure: () => ({ pressureTokens: 650_000, contextWindow: 1_000_000 }) }),
     })
     const dismissed = valueOf(await h.call({ action: 'dismiss', sessionId: 's-0' }))
     assert.equal(dismissed.reason, 'dismissed')

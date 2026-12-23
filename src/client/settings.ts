@@ -44,8 +44,8 @@ export interface SettingsState {
   promptPrefix: string
   promptSuffix: string
   agentSignal: AgentSignalMode
-  gaugeWatchPressure: number
-  gaugeHandoffPressure: number
+  gaugeWatchTokens: number
+  gaugeHandoffTokens: number
   gaugeSuggestionCooldownSeqs: number
   gaugeEventCooldownSeqs: number
   writable: boolean
@@ -89,8 +89,8 @@ type Prefs = {
   promptPrefix?: string
   promptSuffix?: string
   agentSignal?: AgentSignalMode
-  gaugeWatchPressure?: number
-  gaugeHandoffPressure?: number
+  gaugeWatchTokens?: number
+  gaugeHandoffTokens?: number
   gaugeSuggestionCooldownSeqs?: number
   gaugeEventCooldownSeqs?: number
 }
@@ -99,8 +99,8 @@ type GatePrefs = Pick<Prefs, 'placement' | 'insightsEntry' | 'fleetTab' | 'sessi
 
 function gaugeSettingsOf(state: SettingsState): GaugeSettings {
   return {
-    watchPressure: state.gaugeWatchPressure,
-    handoffPressure: state.gaugeHandoffPressure,
+    watchTokens: state.gaugeWatchTokens,
+    handoffTokens: state.gaugeHandoffTokens,
     suggestionCooldownSeqs: state.gaugeSuggestionCooldownSeqs,
     eventCooldownSeqs: state.gaugeEventCooldownSeqs,
   }
@@ -114,8 +114,8 @@ function gaugeInputsOf(
   const pick = (key: GaugeConfigKey): number | undefined =>
     prefs[key] ?? (raw?.[key] === undefined ? state[key] : undefined)
   return {
-    gaugeWatchPressure: pick('gaugeWatchPressure'),
-    gaugeHandoffPressure: pick('gaugeHandoffPressure'),
+    gaugeWatchTokens: pick('gaugeWatchTokens'),
+    gaugeHandoffTokens: pick('gaugeHandoffTokens'),
     gaugeSuggestionCooldownSeqs: pick('gaugeSuggestionCooldownSeqs'),
     gaugeEventCooldownSeqs: pick('gaugeEventCooldownSeqs'),
   }
@@ -124,8 +124,8 @@ function gaugeInputsOf(
 function prefsOf(value: unknown): Prefs {
   if (value === null || typeof value !== 'object') return {}
   const v = value as Record<string, unknown>
-  const gaugeWatchPressure = gaugeIntegerOf('gaugeWatchPressure', v.gaugeWatchPressure)
-  const gaugeHandoffPressure = gaugeIntegerOf('gaugeHandoffPressure', v.gaugeHandoffPressure)
+  const gaugeWatchTokens = gaugeIntegerOf('gaugeWatchTokens', v.gaugeWatchTokens)
+  const gaugeHandoffTokens = gaugeIntegerOf('gaugeHandoffTokens', v.gaugeHandoffTokens)
   const gaugeSuggestionCooldownSeqs = gaugeIntegerOf('gaugeSuggestionCooldownSeqs', v.gaugeSuggestionCooldownSeqs)
   const gaugeEventCooldownSeqs = gaugeIntegerOf('gaugeEventCooldownSeqs', v.gaugeEventCooldownSeqs)
   return {
@@ -145,15 +145,15 @@ function prefsOf(value: unknown): Prefs {
     ...typeof v.promptPrefix === 'string' ? { promptPrefix: v.promptPrefix } : {},
     ...typeof v.promptSuffix === 'string' ? { promptSuffix: v.promptSuffix } : {},
     ...v.agentSignal === 'off' || v.agentSignal === 'tool-only' || v.agentSignal === 'event-opt-in' ? { agentSignal: v.agentSignal } : {},
-    ...gaugeWatchPressure === undefined ? {} : { gaugeWatchPressure },
-    ...gaugeHandoffPressure === undefined ? {} : { gaugeHandoffPressure },
+    ...gaugeWatchTokens === undefined ? {} : { gaugeWatchTokens },
+    ...gaugeHandoffTokens === undefined ? {} : { gaugeHandoffTokens },
     ...gaugeSuggestionCooldownSeqs === undefined ? {} : { gaugeSuggestionCooldownSeqs },
     ...gaugeEventCooldownSeqs === undefined ? {} : { gaugeEventCooldownSeqs },
   }
 }
 
 export function createContextSettings(): ContextSettings {
-  let state: SettingsState = { status: 'loading', placement: 'all', granularity: 'step', mode: 'total', metric: 'duration', deltaBase: 'step', toolSort: 'count', fileSort: 'lines', insightsEntry: 'show', overviewAutoSteps: '100', overviewRange: '30d', fleetTab: 'show', sessionPanelCard: 'show', balanceSource: 'account', promptPrefix: '', promptSuffix: '', agentSignal: 'tool-only', gaugeWatchPressure: DEFAULT_GAUGE_SETTINGS.watchPressure, gaugeHandoffPressure: DEFAULT_GAUGE_SETTINGS.handoffPressure, gaugeSuggestionCooldownSeqs: DEFAULT_GAUGE_SETTINGS.suggestionCooldownSeqs, gaugeEventCooldownSeqs: DEFAULT_GAUGE_SETTINGS.eventCooldownSeqs, writable: false }
+  let state: SettingsState = { status: 'loading', placement: 'all', granularity: 'step', mode: 'total', metric: 'duration', deltaBase: 'step', toolSort: 'count', fileSort: 'lines', insightsEntry: 'show', overviewAutoSteps: '100', overviewRange: '30d', fleetTab: 'show', sessionPanelCard: 'show', balanceSource: 'account', promptPrefix: '', promptSuffix: '', agentSignal: 'tool-only', gaugeWatchTokens: DEFAULT_GAUGE_SETTINGS.watchTokens, gaugeHandoffTokens: DEFAULT_GAUGE_SETTINGS.handoffTokens, gaugeSuggestionCooldownSeqs: DEFAULT_GAUGE_SETTINGS.suggestionCooldownSeqs, gaugeEventCooldownSeqs: DEFAULT_GAUGE_SETTINGS.eventCooldownSeqs, writable: false }
   let scope: SettingsScopeLike | undefined
   const listeners = new Set<() => void>()
   const unchanged = (a: SettingsState, b: SettingsState): boolean =>
@@ -190,8 +190,8 @@ export function createContextSettings(): ContextSettings {
       promptPrefix: prefs.promptPrefix ?? (raw?.promptPrefix === undefined ? state.promptPrefix : ''),
       promptSuffix: prefs.promptSuffix ?? (raw?.promptSuffix === undefined ? state.promptSuffix : ''),
       agentSignal: prefs.agentSignal ?? (raw?.agentSignal === undefined ? state.agentSignal : 'tool-only'),
-      gaugeWatchPressure: gauge.watchPressure,
-      gaugeHandoffPressure: gauge.handoffPressure,
+      gaugeWatchTokens: gauge.watchTokens,
+      gaugeHandoffTokens: gauge.handoffTokens,
       gaugeSuggestionCooldownSeqs: gauge.suggestionCooldownSeqs,
       gaugeEventCooldownSeqs: gauge.eventCooldownSeqs,
       writable: snap.writable,
@@ -237,8 +237,8 @@ export function createContextSettings(): ContextSettings {
     },
     set(field, value) {
       const gauge = readGaugeSettings({
-        gaugeWatchPressure: state.gaugeWatchPressure,
-        gaugeHandoffPressure: state.gaugeHandoffPressure,
+        gaugeWatchTokens: state.gaugeWatchTokens,
+        gaugeHandoffTokens: state.gaugeHandoffTokens,
         gaugeSuggestionCooldownSeqs: state.gaugeSuggestionCooldownSeqs,
         gaugeEventCooldownSeqs: state.gaugeEventCooldownSeqs,
         [field]: value,
@@ -246,8 +246,8 @@ export function createContextSettings(): ContextSettings {
       publish({
         ...state,
         ...prefsOf({ [field]: value }),
-        gaugeWatchPressure: gauge.watchPressure,
-        gaugeHandoffPressure: gauge.handoffPressure,
+        gaugeWatchTokens: gauge.watchTokens,
+        gaugeHandoffTokens: gauge.handoffTokens,
         gaugeSuggestionCooldownSeqs: gauge.suggestionCooldownSeqs,
         gaugeEventCooldownSeqs: gauge.eventCooldownSeqs,
       })

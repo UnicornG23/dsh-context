@@ -7,8 +7,8 @@ export function useGaugeThresholds(settings: ContextSettings): GaugeThresholds {
   const subscribe = useCallback((listener: () => void) => settings.store.subscribe(listener), [settings])
   const state = useSyncExternalStore(subscribe, () => settings.store.getSnapshot())
   return gaugeThresholdsOf({
-    watchPressure: state.gaugeWatchPressure,
-    handoffPressure: state.gaugeHandoffPressure,
+    watchTokens: state.gaugeWatchTokens,
+    handoffTokens: state.gaugeHandoffTokens,
     suggestionCooldownSeqs: state.gaugeSuggestionCooldownSeqs,
     eventCooldownSeqs: state.gaugeEventCooldownSeqs,
   })

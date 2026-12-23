@@ -390,8 +390,8 @@ describe('createContextSettings defaults', () => {
       promptPrefix: '',
       promptSuffix: '',
       agentSignal: 'tool-only',
-      gaugeWatchPressure: 60,
-      gaugeHandoffPressure: 80,
+      gaugeWatchTokens: 400000,
+      gaugeHandoffTokens: 650000,
       gaugeSuggestionCooldownSeqs: 8,
       gaugeEventCooldownSeqs: 8,
       writable: false,
@@ -435,10 +435,10 @@ describe('set', () => {
     assert.equal(s.store.getSnapshot().promptPrefix, 'Be terse.')
     s.set('agentSignal', 'event-opt-in')
     assert.equal(s.agentSignal(), 'event-opt-in')
-    s.set('gaugeWatchPressure', 70)
-    assert.equal(s.gaugeThresholds().watchPressure, 70)
-    s.set('gaugeHandoffPressure', 85)
-    assert.equal(s.gaugeThresholds().handoffPressure, 85)
+    s.set('gaugeWatchTokens', 70)
+    assert.equal(s.gaugeThresholds().watchTokens, 70)
+    s.set('gaugeHandoffTokens', 85)
+    assert.equal(s.gaugeThresholds().handoffTokens, 85)
     s.set('gaugeSuggestionCooldownSeqs', 12)
     assert.equal(s.store.getSnapshot().gaugeSuggestionCooldownSeqs, 12)
     s.set('gaugeEventCooldownSeqs', 16)
@@ -532,14 +532,14 @@ describe('set', () => {
     const s = createContextSettings()
     const scope = new TestSettingsScope({ status: 'ready', value: {}, writable: true })
     s.attach(scope)
-    s.set('gaugeWatchPressure', 90)
-    assert.deepEqual(s.gaugeThresholds(), { watchPressure: 90, handoffPressure: 91, shrinkRatio: 0.5, minBaseline: 60, streak: 2, baselineWindow: 8 })
-    s.set('gaugeHandoffPressure', 80)
-    assert.equal(s.gaugeThresholds().handoffPressure, 91)
-    s.set('gaugeWatchPressure', 0)
-    assert.equal(s.gaugeThresholds().watchPressure, 1)
-    s.set('gaugeHandoffPressure', 1000)
-    assert.equal(s.gaugeThresholds().handoffPressure, 100)
+    s.set('gaugeWatchTokens', 900_000)
+    assert.deepEqual(s.gaugeThresholds(), { watchTokens: 900_000, handoffTokens: 900_001, shrinkRatio: 0.5, minBaseline: 60, streak: 2, baselineWindow: 8 })
+    s.set('gaugeHandoffTokens', 800_000)
+    assert.equal(s.gaugeThresholds().handoffTokens, 900_001)
+    s.set('gaugeWatchTokens', 0)
+    assert.equal(s.gaugeThresholds().watchTokens, 1)
+    s.set('gaugeHandoffTokens', 20_000_000)
+    assert.equal(s.gaugeThresholds().handoffTokens, 10_000_000)
     s.set('gaugeSuggestionCooldownSeqs', -5)
     assert.equal(s.store.getSnapshot().gaugeSuggestionCooldownSeqs, 0)
     s.set('gaugeEventCooldownSeqs', 50_000)
@@ -579,8 +579,8 @@ describe('attach', () => {
         promptPrefix: 'Be terse.',
         promptSuffix: 'Sign as Atlas.',
         agentSignal: 'event-opt-in',
-        gaugeWatchPressure: 70,
-        gaugeHandoffPressure: 85,
+        gaugeWatchTokens: 70,
+        gaugeHandoffTokens: 85,
         gaugeSuggestionCooldownSeqs: 12,
         gaugeEventCooldownSeqs: 16,
       },
@@ -605,8 +605,8 @@ describe('attach', () => {
       promptPrefix: 'Be terse.',
       promptSuffix: 'Sign as Atlas.',
       agentSignal: 'event-opt-in',
-      gaugeWatchPressure: 70,
-      gaugeHandoffPressure: 85,
+      gaugeWatchTokens: 70,
+      gaugeHandoffTokens: 85,
       gaugeSuggestionCooldownSeqs: 12,
       gaugeEventCooldownSeqs: 16,
       writable: true,
@@ -662,8 +662,8 @@ describe('attach', () => {
         promptPrefix: '',
         promptSuffix: '',
         agentSignal: 'tool-only',
-        gaugeWatchPressure: 60,
-        gaugeHandoffPressure: 80,
+        gaugeWatchTokens: 400000,
+        gaugeHandoffTokens: 650000,
         gaugeSuggestionCooldownSeqs: 8,
         gaugeEventCooldownSeqs: 8,
         writable: false,
@@ -675,7 +675,7 @@ describe('attach', () => {
     const s = createContextSettings()
     s.attach(new TestSettingsScope({
       status: 'ready',
-      value: { defaultPlacement: 'window', defaultGranularity: 'bogus', defaultTimelineMode: 7, defaultTimelineMetric: 'speed', defaultDeltaBase: 'bogus', defaultToolSort: 'alpha', defaultFileSort: 'alpha', insightsEntry: 42, overviewAutoSteps: 200, defaultOverviewRange: 'week', fleetTab: 7, sessionPanelCard: 'visible', balanceSource: 'credit', promptPrefix: 9, promptSuffix: {}, agentSignal: 'bogus', gaugeWatchPressure: 'high', gaugeHandoffPressure: null, gaugeSuggestionCooldownSeqs: Number.NaN, gaugeEventCooldownSeqs: {} },
+      value: { defaultPlacement: 'window', defaultGranularity: 'bogus', defaultTimelineMode: 7, defaultTimelineMetric: 'speed', defaultDeltaBase: 'bogus', defaultToolSort: 'alpha', defaultFileSort: 'alpha', insightsEntry: 42, overviewAutoSteps: 200, defaultOverviewRange: 'week', fleetTab: 7, sessionPanelCard: 'visible', balanceSource: 'credit', promptPrefix: 9, promptSuffix: {}, agentSignal: 'bogus', gaugeWatchTokens: 'high', gaugeHandoffTokens: null, gaugeSuggestionCooldownSeqs: Number.NaN, gaugeEventCooldownSeqs: {} },
       writable: false,
     }))
     assert.equal(s.defaultPlacement(), 'all')
@@ -694,7 +694,7 @@ describe('attach', () => {
     assert.equal(s.store.getSnapshot().promptPrefix, '', 'a non-string prompt value degrades to the empty default')
     assert.equal(s.store.getSnapshot().promptSuffix, '')
     assert.equal(s.agentSignal(), 'tool-only', 'an unknown signal arm degrades to tool-only')
-    assert.deepEqual(s.gaugeThresholds(), { watchPressure: 60, handoffPressure: 80, shrinkRatio: 0.5, minBaseline: 60, streak: 2, baselineWindow: 8 })
+    assert.deepEqual(s.gaugeThresholds(), { watchTokens: 400000, handoffTokens: 650000, shrinkRatio: 0.5, minBaseline: 60, streak: 2, baselineWindow: 8 })
     assert.equal(s.store.getSnapshot().gaugeSuggestionCooldownSeqs, 8)
     assert.equal(s.store.getSnapshot().gaugeEventCooldownSeqs, 8)
   })
@@ -729,8 +729,8 @@ describe('attach', () => {
     s.set('defaultOverviewRange', 'today')
     s.set('balanceSource', 'api')
     s.set('promptPrefix', 'drafted')
-    s.set('gaugeWatchPressure', 65)
-    s.set('gaugeHandoffPressure', 90)
+    s.set('gaugeWatchTokens', 65)
+    s.set('gaugeHandoffTokens', 90)
     s.set('gaugeSuggestionCooldownSeqs', 20)
     s.set('gaugeEventCooldownSeqs', 24)
     s.attach(new TestSettingsScope({ status: 'ready', value: { defaultFileSort: 'latest' }, writable: false }))
@@ -746,7 +746,7 @@ describe('attach', () => {
     assert.equal(s.defaultOverviewRange(), 'today', 'the in-session overview range survives a section without the field')
     assert.equal(s.balanceSource(), 'api', 'the in-session balance source survives a section without the field')
     assert.equal(s.store.getSnapshot().promptPrefix, 'drafted', 'the in-session prompt text survives a section without the field')
-    assert.deepEqual(s.gaugeThresholds(), { watchPressure: 65, handoffPressure: 90, shrinkRatio: 0.5, minBaseline: 60, streak: 2, baselineWindow: 8 })
+    assert.deepEqual(s.gaugeThresholds(), { watchTokens: 65, handoffTokens: 90, shrinkRatio: 0.5, minBaseline: 60, streak: 2, baselineWindow: 8 })
     assert.equal(s.store.getSnapshot().gaugeSuggestionCooldownSeqs, 20)
     assert.equal(s.store.getSnapshot().gaugeEventCooldownSeqs, 24)
   })
@@ -830,8 +830,8 @@ describe('attach', () => {
       promptPrefix: '',
       promptSuffix: '',
       agentSignal: 'tool-only',
-      gaugeWatchPressure: 60,
-      gaugeHandoffPressure: 80,
+      gaugeWatchTokens: 400000,
+      gaugeHandoffTokens: 650000,
       gaugeSuggestionCooldownSeqs: 8,
       gaugeEventCooldownSeqs: 8,
       writable: true,

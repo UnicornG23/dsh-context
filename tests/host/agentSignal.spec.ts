@@ -52,8 +52,8 @@ function pressureOf(pressure: { pressureTokens?: number; contextWindow?: number 
 function harness(options: {
   config?: {
     agentSignal?: unknown
-    gaugeWatchPressure?: unknown
-    gaugeHandoffPressure?: unknown
+    gaugeWatchTokens?: unknown
+    gaugeHandoffTokens?: unknown
     gaugeSuggestionCooldownSeqs?: unknown
     gaugeEventCooldownSeqs?: unknown
   }
@@ -63,6 +63,7 @@ function harness(options: {
   failFirstRegister?: boolean
   failFirstHandoffRegister?: boolean
   failFirstMemoryRegister?: boolean
+  failFirstDraftRegister?: boolean
   omitTools?: boolean
   omitSessions?: boolean
   omitTokenMeter?: boolean
@@ -77,8 +78,9 @@ function harness(options: {
   let failRegister = options.failFirstRegister === true
   let failHandoffRegister = options.failFirstHandoffRegister === true
   let failMemoryRegister = options.failFirstMemoryRegister === true
+  let failDraftRegister = options.failFirstDraftRegister === true
   const pressureValue = options.pressure === undefined
-    ? { pressureTokens: 700, contextWindow: 1000 }
+    ? { pressureTokens: 700_000, contextWindow: 1_000_000 }
     : options.pressure ?? undefined
   const inner: Record<string, unknown> = {
     effect(callback: () => unknown) {
@@ -100,6 +102,10 @@ function harness(options: {
         if (failMemoryRegister && tool.name === 'context_memory') {
           failMemoryRegister = false
           throw new Error('memory register failed')
+        }
+        if (failDraftRegister && tool.name === 'context_handoff_draft') {
+          failDraftRegister = false
+          throw new Error('draft register failed')
         }
         registrations.push(tool)
         return () => { disposed.count += 1 }
@@ -150,16 +156,16 @@ test('gaugeReadingOf scans usage events, pressure, and cache hit', () => {
     assistant({ outputTokens: 40 }),
     assistant({ outputTokens: 45 }),
   ])
-  const reading = gaugeReadingOf(session, pressureOf({ pressureTokens: 700, contextWindow: 1000 }))
+  const reading = gaugeReadingOf(session, pressureOf({ pressureTokens: 700_000, contextWindow: 1_000_000 }))
   assert.equal(reading.health.level, 'handoff')
   assert.equal(reading.health.shrink, true)
   assert.equal(reading.health.pressurePct, 70)
   assert.equal(reading.cacheHitPct, 90)
   assert.equal(gaugeReadingText(reading), [
     'context gauge: handoff',
-    'pressure: 70.0% | session cache hit: 90%',
+    'pressure: 700000 tokens (70.0%) | session cache hit: 90%',
     'outputs: 40, 45 tokens vs baseline 200',
-    '[gauge] context 70% | outputs 40, 45 tok vs baseline 200 | consider summarizing progress or wrapping up soon',
+    '[gauge] context 700000 tokens (70%) | record a handoff draft with context_handoff_draft, then suggest starting a new session',
   ].join('\n'))
 })
 
@@ -167,25 +173,25 @@ test('gaugeReadingOf tolerates missing pressure, empty events, and throws', () =
   const healthy = gaugeReadingOf(sessionOf([assistant({ outputTokens: 120 })]), pressureOf(undefined))
   assert.equal(healthy.health.level, 'healthy')
   assert.equal(healthy.cacheHitPct, null)
-  assert.equal(gaugeReadingText(healthy), 'context gauge: healthy\npressure: unknown | session cache hit: unknown\noutputs: 120 tokens')
+  assert.equal(gaugeReadingText(healthy), 'context gauge: healthy\npressure: unknown (unknown) | session cache hit: unknown\noutputs: 120 tokens')
   const empty = gaugeReadingOf(sessionOf([]), pressureOf(undefined))
-  assert.equal(gaugeReadingText(empty), 'context gauge: unknown\npressure: unknown | session cache hit: unknown\noutputs: — tokens')
+  assert.equal(gaugeReadingText(empty), 'context gauge: unknown\npressure: unknown (unknown) | session cache hit: unknown\noutputs: — tokens')
   const broken = gaugeReadingOf(sessionOf([assistant({ outputTokens: 120 })]), { contextPressure: () => { throw new Error('boom') } })
   assert.equal(broken.health.pressurePct, null)
   assert.equal(gaugeReadingOf(sessionOf([assistant({ outputTokens: 5 })]), pressureOf({})).health.pressurePct, null)
   assert.equal(gaugeReadingOf(sessionOf([assistant({ outputTokens: 5 })]), pressureOf({ pressureTokens: 10 })).health.pressurePct, null)
-  assert.equal(gaugeReadingOf(sessionOf([]), pressureOf({ pressureTokens: 10, contextWindow: 0 })).health.level, 'unknown')
+  assert.equal(gaugeReadingOf(sessionOf([]), pressureOf({ pressureTokens: 10, contextWindow: 0 })).health.level, 'healthy')
   const noSnapshot = sessionOf([assistant({ outputTokens: 99 })], false)
-  assert.equal(gaugeReadingOf(noSnapshot, pressureOf({ pressureTokens: 650, contextWindow: 1000 })).health.level, 'watch')
+  assert.equal(gaugeReadingOf(noSnapshot, pressureOf({ pressureTokens: 420_000, contextWindow: 1_000_000 })).health.level, 'watch')
   const badSnapshot = sessionOf([assistant({ outputTokens: 99 })], false)
   badSnapshot.snapshotEvents = () => 'nope'
-  assert.equal(gaugeReadingOf(badSnapshot, pressureOf({ pressureTokens: 650, contextWindow: 1000 })).health.level, 'watch')
+  assert.equal(gaugeReadingOf(badSnapshot, pressureOf({ pressureTokens: 420_000, contextWindow: 1_000_000 })).health.level, 'watch')
   const throwingSnapshot = sessionOf([assistant({ outputTokens: 99 })], false)
   throwingSnapshot.snapshotEvents = () => { throw new Error('snapshot failed') }
-  assert.equal(gaugeReadingOf(throwingSnapshot, pressureOf({ pressureTokens: 650, contextWindow: 1000 })).health.level, 'watch')
+  assert.equal(gaugeReadingOf(throwingSnapshot, pressureOf({ pressureTokens: 420_000, contextWindow: 1_000_000 })).health.level, 'watch')
   const noSeq = sessionOf([assistant({ outputTokens: 99 }), assistant({ outputTokens: 99 })])
   delete (noSeq as { seq?: unknown }).seq
-  assert.equal(gaugeReadingOf(noSeq, pressureOf({ pressureTokens: 650, contextWindow: 1000 })).health.level, 'watch')
+  assert.equal(gaugeReadingOf(noSeq, pressureOf({ pressureTokens: 420_000, contextWindow: 1_000_000 })).health.level, 'watch')
 })
 
 test('gaugeReadingOf ignores malformed events and keeps its scan incremental and resettable', () => {
@@ -201,7 +207,7 @@ test('gaugeReadingOf ignores malformed events and keeps its scan incremental and
     assistant({ outputTokens: 30 }),
     assistant({ outputTokens: 40 }),
   ])
-  const meter = pressureOf({ pressureTokens: 610, contextWindow: 1000 })
+  const meter = pressureOf({ pressureTokens: 610_000, contextWindow: 1_000_000 })
   const first = gaugeReadingOf(session, meter)
   assert.equal(first.health.shrink, true)
   assert.equal(first.cacheHitPct, 60)
@@ -224,7 +230,7 @@ test('gaugeReadingOf ignores steps without text when tracking output shrink', ()
     assistant({ outputTokens: 200 }),
     assistant({ outputTokens: 40 }, ''),
     assistant({ outputTokens: 45 }, ''),
-  ]), pressureOf({ pressureTokens: 700, contextWindow: 1000 }))
+  ]), pressureOf({ pressureTokens: 420_000, contextWindow: 1_000_000 }))
   assert.equal(toolOnly.health.shrink, false)
   assert.equal(toolOnly.health.level, 'watch')
   assert.deepEqual(toolOnly.health.recent, [200, 200])
@@ -242,14 +248,14 @@ test('gaugeReadingOf ignores steps without text when tracking output shrink', ()
     assistant({ outputTokens: 200 }),
     assistant({ outputTokens: 40 }),
     assistant({ outputTokens: 45 }),
-  ]), pressureOf({ pressureTokens: 700, contextWindow: 1000 }))
+  ]), pressureOf({ pressureTokens: 700_000, contextWindow: 1_000_000 }))
   assert.equal(texty.health.shrink, true)
   assert.equal(texty.health.level, 'handoff')
   const oneTextStep = gaugeReadingOf(sessionOf([
     assistant({ outputTokens: 200 }),
     assistant({ outputTokens: 200 }),
     assistant({ outputTokens: 40 }),
-  ]), pressureOf({ pressureTokens: 700, contextWindow: 1000 }))
+  ]), pressureOf({ pressureTokens: 420_000, contextWindow: 1_000_000 }))
   assert.equal(oneTextStep.health.shrink, false)
   assert.equal(oneTextStep.health.level, 'watch')
 })
@@ -268,7 +274,7 @@ test('gaugeReadingOf skips interrupted messages', () => {
 
 test('gaugeReadingOf prefers the contextPressure projection and timeline like the UI', () => {
   const events = [assistant({ outputTokens: 200 }), assistant({ outputTokens: 200 })]
-  const meter = pressureOf({ pressureTokens: 700, contextWindow: 1000 })
+  const meter = pressureOf({ pressureTokens: 700_000, contextWindow: 1_000_000 })
   const withProjection = (values: Record<string, unknown> | undefined, fallback = meter, failure = false) => {
     const projections: Projections = {
       snapshot: () => {
@@ -315,8 +321,8 @@ test('applyAgentSignal registers gauge and handoff tools when enabled and their 
     assistant({ outputTokens: 45 }),
   ])
   const h = harness({ config: { agentSignal: 'tool-only' }, session })
-  assert.equal(h.registrations.length, 3)
-  assert.deepEqual(h.registrations.map(tool => tool.name), ['context_gauge', 'context_handoff', 'context_memory'])
+  assert.equal(h.registrations.length, 4)
+  assert.deepEqual(h.registrations.map(tool => tool.name), ['context_gauge', 'context_handoff', 'context_memory', 'context_handoff_draft'])
   const tool = h.registrations[0]
   assert.equal(tool.name, 'context_gauge')
   assert.match(tool.description, /Read-only context gauge/)
@@ -328,7 +334,7 @@ test('applyAgentSignal registers gauge and handoff tools when enabled and their 
   assert.deepEqual(await tool.execute({}, { agent: { id: '' } }), { ok: false, text: 'No session context.' })
   const result = await tool.execute({}, { agent: { id: 's1' } })
   assert.equal(result.ok, true)
-  assert.match(result.text, /^context gauge: handoff\npressure: 70\.0% \| session cache hit: 90%\n/)
+  assert.match(result.text, /^context gauge: handoff\npressure: 700000 tokens \(70\.0%\) \| session cache hit: 90%\n/)
   const missing = harness({ config: { agentSignal: 'tool-only' }, session: undefined })
   assert.deepEqual(await missing.registrations[0].execute({}, { agent: { id: 's1' } }), { ok: false, text: 'Current session is unavailable.' })
   const errorSession = sessionOf([])
@@ -359,7 +365,7 @@ test('the gauge tool reads pressure from the shared projection', async () => {
   })
   const result = await h.registrations[0].execute({}, { agent: { id: 's1' } })
   assert.equal(result.ok, true)
-  assert.match(result.text, /pressure: 60\.0% \| session cache hit: unknown/)
+  assert.match(result.text, /pressure: 600000 tokens \(60\.0%\) \| session cache hit: unknown/)
 })
 
 test('gauge readings and texts honor explicit thresholds', () => {
@@ -369,21 +375,20 @@ test('gauge readings and texts honor explicit thresholds', () => {
     assistant({ outputTokens: 40 }),
     assistant({ outputTokens: 45 }),
   ])
-  const pressure = pressureOf({ pressureTokens: 700, contextWindow: 1000 })
-  const highWatch = { ...GAUGE_THRESHOLDS, watchPressure: 80, handoffPressure: 95 }
+  const pressure = pressureOf({ pressureTokens: 700_000, contextWindow: 1_000_000 })
+  const highWatch = { ...GAUGE_THRESHOLDS, watchTokens: 800_000, handoffTokens: 950_000 }
   const healthy = gaugeReadingOf(session, pressure, undefined, highWatch)
   assert.equal(healthy.health.level, 'healthy')
   assert.equal(healthy.health.shrink, false)
-  assert.ok(!gaugeReadingText(healthy, highWatch).includes('[gauge]'))
+  assert.ok(!gaugeReadingText(healthy).includes('[gauge]'))
   const shrinkAt70 = gaugeReadingOf(session, pressure)
   assert.equal(shrinkAt70.health.level, 'handoff')
   assert.equal(shrinkAt70.health.shrink, true)
-  assert.ok(!gaugeReadingText(shrinkAt70, highWatch).includes('[gauge]'), 'the hint line follows the supplied thresholds')
-  assert.ok(gaugeReadingText(shrinkAt70, { ...GAUGE_THRESHOLDS, watchPressure: 65, handoffPressure: 95 }).includes('[gauge]'))
+  assert.ok(gaugeReadingText(shrinkAt70).includes('[gauge]'))
 })
 
 test('the gauge tool reads configured thresholds live', async () => {
-  let watch = 80
+  let watch = 800_000
   const session = sessionOf([
     assistant({ outputTokens: 200 }),
     assistant({ outputTokens: 200 }),
@@ -391,14 +396,14 @@ test('the gauge tool reads configured thresholds live', async () => {
     assistant({ outputTokens: 45 }),
   ])
   const h = harness({
-    config: { agentSignal: 'tool-only', gaugeWatchPressure: { get: () => watch }, gaugeHandoffPressure: 95 },
+    config: { agentSignal: 'tool-only', gaugeWatchTokens: { get: () => watch }, gaugeHandoffTokens: 950_000 },
     session,
-    pressure: { pressureTokens: 700, contextWindow: 1000 },
+    pressure: { pressureTokens: 700_000, contextWindow: 1_000_000 },
   })
   const first = await h.registrations[0].execute({}, { agent: { id: 's1' } })
   assert.equal(first.ok, true)
   assert.match(first.text, /^context gauge: healthy\n/)
-  watch = 65
+  watch = 650_000
   const second = await h.registrations[0].execute({}, { agent: { id: 's1' } })
   assert.match(second.text, /^context gauge: handoff\n/)
 })
@@ -406,45 +411,54 @@ test('the gauge tool reads configured thresholds live', async () => {
 test('applyAgentSignal toggles the tool with volatile updates, logs failures, and cleans up', () => {
   let mode = 'tool-only'
   const h = harness({ config: { agentSignal: { get: () => mode } } })
-  assert.equal(h.registrations.length, 3)
+  assert.equal(h.registrations.length, 4)
   h.emit('loader/volatile-update')
-  assert.equal(h.registrations.length, 3)
+  assert.equal(h.registrations.length, 4)
   assert.equal(h.disposed.count, 0)
   mode = 'off'
   h.emit('loader/volatile-update')
-  assert.equal(h.disposed.count, 3)
+  assert.equal(h.disposed.count, 4)
   h.emit('loader/volatile-update')
-  assert.equal(h.disposed.count, 3)
+  assert.equal(h.disposed.count, 4)
   mode = 'event-opt-in'
   h.emit('loader/volatile-update')
-  assert.equal(h.registrations.length, 6)
+  assert.equal(h.registrations.length, 8)
   for (const cleanup of h.cleanups) cleanup()
-  assert.equal(h.disposed.count, 6)
+  assert.equal(h.disposed.count, 8)
   const off = harness({ config: { agentSignal: 'off' } })
   assert.equal(off.registrations.length, 0)
   for (const cleanup of off.cleanups) cleanup()
   assert.equal(off.disposed.count, 0)
   const failing = harness({ config: { agentSignal: 'tool-only' }, failFirstRegister: true })
-  assert.equal(failing.registrations.length, 2)
+  assert.equal(failing.registrations.length, 3)
   assert.equal(failing.registrations[0].name, 'context_handoff')
   assert.equal(failing.registrations[1].name, 'context_memory')
+  assert.equal(failing.registrations[2].name, 'context_handoff_draft')
   assert.match(failing.warnings[0] ?? '', /gauge tool registration failed/)
   failing.emit('loader/volatile-update')
-  assert.equal(failing.registrations.length, 3)
+  assert.equal(failing.registrations.length, 4)
   const handoffFailing = harness({ config: { agentSignal: 'tool-only' }, failFirstHandoffRegister: true })
-  assert.equal(handoffFailing.registrations.length, 2)
+  assert.equal(handoffFailing.registrations.length, 3)
   assert.equal(handoffFailing.registrations[0].name, 'context_gauge')
   assert.equal(handoffFailing.registrations[1].name, 'context_memory')
+  assert.equal(handoffFailing.registrations[2].name, 'context_handoff_draft')
   assert.match(handoffFailing.warnings[0] ?? '', /handoff tool registration failed/)
   handoffFailing.emit('loader/volatile-update')
-  assert.equal(handoffFailing.registrations.length, 3)
+  assert.equal(handoffFailing.registrations.length, 4)
   const memoryFailing = harness({ config: { agentSignal: 'tool-only' }, failFirstMemoryRegister: true })
-  assert.equal(memoryFailing.registrations.length, 2)
+  assert.equal(memoryFailing.registrations.length, 3)
   assert.equal(memoryFailing.registrations[0].name, 'context_gauge')
   assert.equal(memoryFailing.registrations[1].name, 'context_handoff')
+  assert.equal(memoryFailing.registrations[2].name, 'context_handoff_draft')
   assert.match(memoryFailing.warnings[0] ?? '', /memory tool registration failed/)
   memoryFailing.emit('loader/volatile-update')
-  assert.equal(memoryFailing.registrations.length, 3)
+  assert.equal(memoryFailing.registrations.length, 4)
+  const draftFailing = harness({ config: { agentSignal: 'tool-only' }, failFirstDraftRegister: true })
+  assert.equal(draftFailing.registrations.length, 3)
+  assert.equal(draftFailing.registrations[2].name, 'context_memory')
+  assert.match(draftFailing.warnings[0] ?? '', /handoff draft tool registration failed/)
+  draftFailing.emit('loader/volatile-update')
+  assert.equal(draftFailing.registrations.length, 4)
   assert.equal(harness({ config: { agentSignal: 'tool-only' }, omitTools: true }).registrations.length, 0)
   assert.equal(harness({ config: { agentSignal: 'tool-only' }, omitSessions: true }).registrations.length, 0)
   assert.equal(harness({ config: { agentSignal: 'tool-only' }, omitTokenMeter: true }).registrations.length, 0)
@@ -476,7 +490,7 @@ test('event-opt-in appends the hint through decision.messages with a seq cooldow
   assert.match(added.id ?? '', /^[0-9a-f-]{36}$/)
   assert.equal(added.role, 'user')
   assert.equal(added.content?.[0]?.type, 'text')
-  assert.match(added.content?.[0]?.text ?? '', /^\[gauge\] context 70% \| outputs 40, 45 tok vs baseline 200 \| consider summarizing progress or wrapping up soon$/)
+  assert.match(added.content?.[0]?.text ?? '', /^\[gauge\] context 700000 tokens \(70%\) \| record a handoff draft with context_handoff_draft, then suggest starting a new session$/)
   assert.equal(added.source?.kind, 'context-gauge')
   assert.equal(added.source?.form, 'notice')
   const blocked = await listener({ agent: { session }, step: 3 }, () => enter([]))
@@ -505,16 +519,16 @@ test('event-opt-in reads configured thresholds and event cooldown live', async (
     assistant({ outputTokens: 40 }),
     assistant({ outputTokens: 45 }),
   ])
-  let watch = 75
+  let watch = 750_000
   const h = harness({
-    config: { agentSignal: 'event-opt-in', gaugeWatchPressure: { get: () => watch }, gaugeEventCooldownSeqs: 0 },
+    config: { agentSignal: 'event-opt-in', gaugeWatchTokens: { get: () => watch }, gaugeEventCooldownSeqs: 0 },
     session,
-    pressure: { pressureTokens: 700, contextWindow: 1000 },
+    pressure: { pressureTokens: 700_000, contextWindow: 1_000_000 },
   })
   const listener = h.preStep()!
   const blocked = await listener({ agent: { session }, step: 2 }, () => enter([]))
   assert.equal(blocked.messages?.length, 0, 'pressure below the configured watch threshold does not inject')
-  watch = 60
+  watch = 600_000
   const first = await listener({ agent: { session }, step: 2 }, () => enter([]))
   assert.equal(first.messages?.length, 1)
   const second = await listener({ agent: { session }, step: 3 }, () => enter([]))
@@ -541,8 +555,8 @@ test('event hints skip subagents, fall back to session ids, and fail open', asyn
     assistant({ outputTokens: 180 }),
     assistant({ outputTokens: 190 }),
   ])
-  const noShrink = harness({ config: { agentSignal: 'event-opt-in' }, session: steady })
-  assert.equal((await noShrink.preStep()!({ agent: { session: steady }, step: 2 }, () => enter([]))).messages?.length, 0)
+  const lowPressure = harness({ config: { agentSignal: 'event-opt-in' }, session: steady, pressure: { pressureTokens: 100_000, contextWindow: 1_000_000 } })
+  assert.equal((await lowPressure.preStep()!({ agent: { session: steady }, step: 2 }, () => enter([]))).messages?.length, 0)
   const noSeqSession = sessionOf(events)
   delete (noSeqSession as { seq?: unknown }).seq
   const noSeq = harness({ config: { agentSignal: 'event-opt-in' }, session: noSeqSession })
@@ -561,12 +575,12 @@ test('reloading injected services does not duplicate listeners or hints', async 
   const h = harness({ config: { agentSignal: 'event-opt-in' }, session })
   assert.equal(h.listeners.get('agent/pre-step')?.length, 1)
   assert.equal(h.listeners.get('loader/volatile-update')?.length, 1)
-  assert.equal(h.registrations.length, 3)
+  assert.equal(h.registrations.length, 4)
   h.reload()
   assert.equal(h.listeners.get('agent/pre-step')?.length, 1)
   assert.equal(h.listeners.get('loader/volatile-update')?.length, 1)
-  assert.equal(h.registrations.length, 6)
-  assert.equal(h.disposed.count, 3)
+  assert.equal(h.registrations.length, 8)
+  assert.equal(h.disposed.count, 4)
   const result = await h.preStep()!({ agent: { session }, step: 2 }, () => enter([]))
   assert.equal(result.messages?.length, 1)
 })

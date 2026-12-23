@@ -1,5 +1,7 @@
 export const HANDOFF_FILE_NAME = 'HANDOFF.md'
 
+export const HANDOFF_DRAFT_FILE_NAME = 'HANDOFF.draft.md'
+
 export const HANDOFF_ARCHIVE_DIR = '.dsh/handoff/archive'
 
 export const HANDOFF_VERSION = 1

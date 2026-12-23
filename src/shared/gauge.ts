@@ -3,8 +3,8 @@ import type { AgentSignalMode, ContextPressure, ContextTimeline } from './types'
 export type GaugeHealthLevel = 'unknown' | 'healthy' | 'watch' | 'handoff'
 
 export interface GaugeThresholds {
-  watchPressure: number
-  handoffPressure: number
+  watchTokens: number
+  handoffTokens: number
   shrinkRatio: number
   minBaseline: number
   streak: number
@@ -12,8 +12,8 @@ export interface GaugeThresholds {
 }
 
 export const GAUGE_THRESHOLDS: GaugeThresholds = {
-  watchPressure: 60,
-  handoffPressure: 80,
+  watchTokens: 400_000,
+  handoffTokens: 650_000,
   shrinkRatio: 0.5,
   minBaseline: 60,
   streak: 2,
@@ -22,6 +22,7 @@ export const GAUGE_THRESHOLDS: GaugeThresholds = {
 
 export interface GaugeHealth {
   level: GaugeHealthLevel
+  tokens: number | null
   pressurePct: number | null
   shrink: boolean
   baseline: number | null
@@ -70,7 +71,7 @@ function medianOf(values: readonly number[]): number {
 }
 
 export function computeGaugeHealth(
-  input: { pressurePct?: number | null; outputs?: readonly (number | null | undefined)[] },
+  input: { tokens?: number | null; pressurePct?: number | null; outputs?: readonly (number | null | undefined)[] },
   thresholds: GaugeThresholds = GAUGE_THRESHOLDS,
 ): GaugeHealth {
   const outputs = (input.outputs ?? []).filter(
@@ -79,6 +80,9 @@ export function computeGaugeHealth(
   const pressurePct = typeof input.pressurePct === 'number' && Number.isFinite(input.pressurePct)
     ? Math.max(0, input.pressurePct)
     : null
+  const tokens = typeof input.tokens === 'number' && Number.isFinite(input.tokens)
+    ? Math.max(0, input.tokens)
+    : null
   const recent = outputs.slice(-thresholds.streak)
   const prior = outputs.slice(0, Math.max(0, outputs.length - thresholds.streak)).slice(-thresholds.baselineWindow)
   let baseline: number | null = null
@@ -86,25 +90,28 @@ export function computeGaugeHealth(
   if (recent.length === thresholds.streak && prior.length > 0) {
     const base = medianOf(prior)
     baseline = base
-    shrink = pressurePct !== null && pressurePct >= thresholds.watchPressure
+    shrink = tokens !== null && tokens >= thresholds.watchTokens
       && base >= thresholds.minBaseline && recent.every(value => value <= base * thresholds.shrinkRatio)
   }
   let level: GaugeHealthLevel = 'healthy'
-  if (pressurePct === null && outputs.length === 0) level = 'unknown'
-  else if (pressurePct !== null && pressurePct >= thresholds.handoffPressure || shrink) level = 'handoff'
-  else if (pressurePct !== null && pressurePct >= thresholds.watchPressure) level = 'watch'
-  return { level, pressurePct, shrink, baseline, recent }
+  if ((tokens === null || tokens === 0) && pressurePct === null && outputs.length === 0) level = 'unknown'
+  else if (tokens !== null && tokens >= thresholds.handoffTokens || shrink) level = 'handoff'
+  else if (tokens !== null && tokens >= thresholds.watchTokens) level = 'watch'
+  return { level, tokens, pressurePct, shrink, baseline, recent }
 }
 
-export function shouldInjectGauge(health: GaugeHealth, thresholds: GaugeThresholds = GAUGE_THRESHOLDS): boolean {
-  return health.shrink && health.pressurePct !== null && health.pressurePct >= thresholds.watchPressure
+export function shouldInjectGauge(health: GaugeHealth): boolean {
+  return health.level === 'watch' || health.level === 'handoff'
 }
 
 export function gaugeHintText(health: GaugeHealth): string {
-  const pct = health.pressurePct === null ? '?' : String(Math.round(health.pressurePct))
+  const tokens = health.tokens === null ? '?' : String(Math.round(health.tokens))
+  const pct = health.pressurePct === null ? '?' : `${String(Math.round(health.pressurePct))}%`
+  if (health.level === 'handoff') return `[gauge] context ${tokens} tokens (${pct}) | record a handoff draft with context_handoff_draft, then suggest starting a new session`
+  if (health.level === 'watch') return `[gauge] context ${tokens} tokens (${pct}) | record a handoff draft with context_handoff_draft before continuing`
   const recent = health.recent.length > 0 ? health.recent.map(value => Math.round(value)).join(', ') : '?'
   const baseline = health.baseline === null ? '?' : String(Math.round(health.baseline))
-  return `[gauge] context ${pct}% | outputs ${recent} tok vs baseline ${baseline} | consider summarizing progress or wrapping up soon`
+  return `[gauge] context ${tokens} tokens (${pct}) | outputs ${recent} tok vs baseline ${baseline} | consider summarizing progress or wrapping up soon`
 }
 
 export function readConfigValue(value: unknown): unknown {

@@ -2,15 +2,15 @@ import { GAUGE_THRESHOLDS, readConfigValue, type GaugeThresholds } from './gauge
 import { HANDOFF_SUGGESTION_COOLDOWN_SEQS } from './handoffSuggestion'
 
 export interface GaugeSettings {
-  watchPressure: number
-  handoffPressure: number
+  watchTokens: number
+  handoffTokens: number
   suggestionCooldownSeqs: number
   eventCooldownSeqs: number
 }
 
 export const GAUGE_CONFIG_LIMITS = {
-  gaugeWatchPressure: { min: 1, max: 99 },
-  gaugeHandoffPressure: { min: 2, max: 100 },
+  gaugeWatchTokens: { min: 1, max: 9_999_999 },
+  gaugeHandoffTokens: { min: 2, max: 10_000_000 },
   gaugeSuggestionCooldownSeqs: { min: 0, max: 10_000 },
   gaugeEventCooldownSeqs: { min: 0, max: 10_000 },
 } as const
@@ -18,8 +18,8 @@ export const GAUGE_CONFIG_LIMITS = {
 export type GaugeConfigKey = keyof typeof GAUGE_CONFIG_LIMITS
 
 export const DEFAULT_GAUGE_SETTINGS: GaugeSettings = {
-  watchPressure: GAUGE_THRESHOLDS.watchPressure,
-  handoffPressure: GAUGE_THRESHOLDS.handoffPressure,
+  watchTokens: GAUGE_THRESHOLDS.watchTokens,
+  handoffTokens: GAUGE_THRESHOLDS.handoffTokens,
   suggestionCooldownSeqs: HANDOFF_SUGGESTION_COOLDOWN_SEQS,
   eventCooldownSeqs: 8,
 }
@@ -41,14 +41,14 @@ function integerOr(key: GaugeConfigKey, value: unknown, fallback: number): numbe
 
 export function readGaugeSettings(value: unknown): GaugeSettings {
   const config = value !== null && typeof value === 'object' ? value as Record<string, unknown> : {}
-  const watchPressure = integerOr('gaugeWatchPressure', config.gaugeWatchPressure, DEFAULT_GAUGE_SETTINGS.watchPressure)
-  const handoffPressure = Math.max(
-    integerOr('gaugeHandoffPressure', config.gaugeHandoffPressure, DEFAULT_GAUGE_SETTINGS.handoffPressure),
-    watchPressure + 1,
+  const watchTokens = integerOr('gaugeWatchTokens', config.gaugeWatchTokens, DEFAULT_GAUGE_SETTINGS.watchTokens)
+  const handoffTokens = Math.max(
+    integerOr('gaugeHandoffTokens', config.gaugeHandoffTokens, DEFAULT_GAUGE_SETTINGS.handoffTokens),
+    watchTokens + 1,
   )
   return {
-    watchPressure,
-    handoffPressure,
+    watchTokens,
+    handoffTokens,
     suggestionCooldownSeqs: integerOr(
       'gaugeSuggestionCooldownSeqs',
       config.gaugeSuggestionCooldownSeqs,
@@ -63,12 +63,12 @@ export function readGaugeSettings(value: unknown): GaugeSettings {
 }
 
 export function gaugeThresholdsOf(settings: GaugeSettings): GaugeThresholds {
-  const watchLimit = GAUGE_CONFIG_LIMITS.gaugeWatchPressure
-  const handoffLimit = GAUGE_CONFIG_LIMITS.gaugeHandoffPressure
-  const watchPressure = clampInteger(settings.watchPressure, watchLimit.min, watchLimit.max)
-  const handoffPressure = Math.max(
-    clampInteger(settings.handoffPressure, handoffLimit.min, handoffLimit.max),
-    watchPressure + 1,
+  const watchLimit = GAUGE_CONFIG_LIMITS.gaugeWatchTokens
+  const handoffLimit = GAUGE_CONFIG_LIMITS.gaugeHandoffTokens
+  const watchTokens = clampInteger(settings.watchTokens, watchLimit.min, watchLimit.max)
+  const handoffTokens = Math.max(
+    clampInteger(settings.handoffTokens, handoffLimit.min, handoffLimit.max),
+    watchTokens + 1,
   )
-  return { ...GAUGE_THRESHOLDS, watchPressure, handoffPressure }
+  return { ...GAUGE_THRESHOLDS, watchTokens, handoffTokens }
 }

@@ -841,8 +841,8 @@ describe('Config validator (cordis Standard Schema face)', () => {
       promptPrefix: '',
       promptSuffix: '',
       agentSignal: 'tool-only',
-      gaugeWatchPressure: 60,
-      gaugeHandoffPressure: 80,
+      gaugeWatchTokens: 400000,
+      gaugeHandoffTokens: 650000,
       gaugeSuggestionCooldownSeqs: 8,
       gaugeEventCooldownSeqs: 8,
     })
@@ -870,8 +870,8 @@ describe('Config validator (cordis Standard Schema face)', () => {
   test('accepts volatile config refs on the gauge fields like the loader passes at runtime', () => {
     assert.doesNotThrow(() => Config({
       agentSignal: { get: () => 'off' },
-      gaugeWatchPressure: { get: () => 70 },
-      gaugeHandoffPressure: { get: () => 85 },
+      gaugeWatchTokens: { get: () => 420_000 },
+      gaugeHandoffTokens: { get: () => 660_000 },
       gaugeSuggestionCooldownSeqs: { get: () => 12 },
       gaugeEventCooldownSeqs: { get: () => 16 },
     } as unknown as Config))
@@ -879,13 +879,13 @@ describe('Config validator (cordis Standard Schema face)', () => {
 
   test('degrades invalid gauge values to defaults instead of rejecting the loader config', () => {
     const resolved = Config({
-      gaugeWatchPressure: 0,
-      gaugeHandoffPressure: 101,
+      gaugeWatchTokens: 0,
+      gaugeHandoffTokens: 20_000_000,
       gaugeSuggestionCooldownSeqs: -1,
       gaugeEventCooldownSeqs: 1.5,
     })
-    assert.equal(deref(resolved.gaugeWatchPressure), 60)
-    assert.equal(deref(resolved.gaugeHandoffPressure), 80)
+    assert.equal(deref(resolved.gaugeWatchTokens), 400_000)
+    assert.equal(deref(resolved.gaugeHandoffTokens), 650_000)
     assert.equal(deref(resolved.gaugeSuggestionCooldownSeqs), 8)
     assert.equal(deref(resolved.gaugeEventCooldownSeqs), 8)
   })
@@ -894,7 +894,7 @@ describe('Config validator (cordis Standard Schema face)', () => {
 describe('preference fields (the Config-form generation surface)', () => {
   test('every preference is volatile-marked; the bounds are not', () => {
     const dict = Config.dict ?? {}
-    for (const pref of ['defaultPlacement', 'defaultGranularity', 'defaultTimelineMode', 'defaultTimelineMetric', 'defaultDeltaBase', 'defaultToolSort', 'defaultFileSort', 'insightsEntry', 'overviewAutoSteps', 'defaultOverviewRange', 'fleetTab', 'sessionPanelCard', 'balanceSource', 'promptPrefix', 'promptSuffix', 'agentSignal', 'gaugeWatchPressure', 'gaugeHandoffPressure', 'gaugeSuggestionCooldownSeqs', 'gaugeEventCooldownSeqs'])
+    for (const pref of ['defaultPlacement', 'defaultGranularity', 'defaultTimelineMode', 'defaultTimelineMetric', 'defaultDeltaBase', 'defaultToolSort', 'defaultFileSort', 'insightsEntry', 'overviewAutoSteps', 'defaultOverviewRange', 'fleetTab', 'sessionPanelCard', 'balanceSource', 'promptPrefix', 'promptSuffix', 'agentSignal', 'gaugeWatchTokens', 'gaugeHandoffTokens', 'gaugeSuggestionCooldownSeqs', 'gaugeEventCooldownSeqs'])
       assert.equal((dict[pref] as z['dict'] extends undefined ? never : { meta?: { volatile?: boolean } }).meta?.volatile, true, pref)
     for (const bound of ['maxRequestSteps', 'maxKeptTurns', 'maxEvents', 'maxNodes', 'maxArchiveNodes', 'maxFileOps'])
       assert.notEqual((dict[bound] as { meta?: { volatile?: boolean } }).meta?.volatile, true, bound)

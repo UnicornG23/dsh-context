@@ -22,8 +22,9 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
    - `tool-only` (default): register one small read-only tool so the model can ask for the
      gauge on demand; no automatic tail messages.
    - `event-opt-in`: `tool-only` plus an opt-in `agent/pre-step` tail hint that fires only
-     for main sessions mid-turn (`step > 1`) when text-bearing output shrinks at 60%+
-     pressure, with a cooldown.
+     for main sessions mid-turn (`step > 1`) when the gauge reads watch or handoff level
+     (occupied-context token thresholds; output shrink also escalates to handoff), with a
+     cooldown.
 2. **Human-side health signals**:
    - output-shrink indicator derived from recent assistant output tokens against a
      same-session baseline, rendered as a status light (green / yellow / red) with a
@@ -233,9 +234,10 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
     persisted DSH projection cache; suggestions were queried after every seq without UI
     batching; handoff writes and `context_handoff` staleness were not exercised.
 - **Configurable gauge thresholds and cooldowns (M2 wrap-up, 2026-12-22)**:
-  - New volatile plugin config fields with defaults: `gaugeWatchPressure` (1–99, default
-    60), `gaugeHandoffPressure` (2–100, default 80), `gaugeSuggestionCooldownSeqs`
-    (0–10000, default 8), and `gaugeEventCooldownSeqs` (0–10000, default 8).
+  - New volatile plugin config fields with defaults: `gaugeWatchTokens` (1–9,999,999,
+    default 400,000), `gaugeHandoffTokens` (2–10,000,000, default 650,000),
+    `gaugeSuggestionCooldownSeqs` (0–10000, default 8), and `gaugeEventCooldownSeqs`
+    (0–10000, default 8).
     `src/shared/gaugeConfig.ts` reads plain or volatile refs, rounds and clamps values,
     and keeps the handoff threshold at least one point above watch; `gaugeThresholdsOf`
     maps them onto `GaugeThresholds` (the shrink ratio, minimum baseline, streak, and
@@ -244,8 +246,9 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
     `event-opt-in` pre-step hint, and the handoff suggestion route read the config on
     every call, so changes apply live; the suggestion cooldown uses
     `gaugeSuggestionCooldownSeqs` and the event hint uses `gaugeEventCooldownSeqs`. The
-    configured watch threshold is also the pressure gate for output-shrink detection and
-    the `event-opt-in` hint (previously the fixed 60% constant); defaults are unchanged.
+    configured watch token count is also the floor for output-shrink detection and the
+    level-based `event-opt-in` hint; the earlier percent fields
+    (`gaugeWatchPressure`/`gaugeHandoffPressure`) were replaced on 2026-12-23.
   - Client: the settings card has a "Thresholds & cooldown" group with four number rows
     (8 locales); a number input commits clamped integers on blur/Enter or unmount. The
     compact panel, full Context tab, and `/context` modal subscribe to the settings store
@@ -293,6 +296,43 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
   - Tests: new `tests/shared/memory.spec.ts`, `tests/host/memoryTool.spec.ts`, and
     `tests/host/suggestionStore.spec.ts`; `tests/host/handoff.spec.ts`,
     `tests/host/agentSignal.spec.ts`, and `tests/shared/handoff.spec.ts` extended.
+
+- **Token thresholds, level-based hints, and the model draft tool (2026-12-23)**
+  - The gauge thresholds now count occupied context tokens instead of a percentage of
+    the context window: `gaugeWatchTokens` (default 400,000) and `gaugeHandoffTokens`
+    (default 650,000), with handoff kept at least one token above watch. Unknown config
+    keys merge through, so old percent values are ignored after the rename.
+  - `GaugeHealth` carries the occupied `tokens` alongside `pressurePct`; the level is
+    decided by tokens (watch at `watchTokens`, handoff at `handoffTokens` or a text-output
+    shrink once at `watchTokens`); a zero-token reading with no pressure percentage and no
+    outputs stays `unknown`.
+  - `shouldInjectGauge` now fires at watch or handoff level rather than shrink only. The
+    hint names the next step: at watch, `record a handoff draft with
+    context_handoff_draft before continuing`; at handoff, `... then suggest starting a
+    new session`. The cooldown (`gaugeEventCooldownSeqs`) and the main-session /
+    `step > 1` gates are unchanged. `gaugeReadingText` shows
+    `pressure: <tokens> tokens (<pct>%)` and appends the hint when the level is watch or
+    handoff.
+  - New model-facing tool `context_handoff_draft` (`src/host/handoffDraftTool.ts`) is
+    registered with the other tools in every non-`off` mode. It validates the full
+    markdown with `parseHandoff`, writes `<workspace>/HANDOFF.draft.md` atomically, and
+    never touches `HANDOFF.md`; invalid drafts return the issues without writing, and
+    write failures return an error text.
+  - The handoff route's `draft` action returns a valid `HANDOFF.draft.md` when present
+    and otherwise falls back to the generated draft; `baseHash` still refers to the
+    current `HANDOFF.md`, so confirming the draft works as before.
+  - Client: `contextHealthOf` takes tokens and the percentage; the settings store and
+    rows rename to `gaugeWatchTokens`/`gaugeHandoffTokens`, and all 8 locale labels and
+    hints describe token thresholds and the draft tool.
+  - Tests: new `tests/host/handoffDraftTool.spec.ts`; updated gauge, gaugeConfig,
+    agentSignal, handoff, handoffSuggestions, backfill-sliced, dna, settingsCard,
+    contextHealth, useGaugeThresholds, handoffSuggestion, contextPanel, handoff UI, and
+    overviewCard specs. A targeted coverage run over the 21 affected/stub specs passed
+    407 tests (5 skipped) with every changed source file at 100%.
+  - Live: on 2026-12-23 the `event-opt-in` tail hint fired twice in a real session
+    (`context-gauge` messages at seq 3813 and 3822, 66% pressure, cooldown honoured), and
+    the model read them. The token-threshold trigger and the draft tool are not
+    live-verified yet.
 
 ## Local verification notes (2026-12-21)
 

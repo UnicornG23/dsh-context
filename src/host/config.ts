@@ -90,17 +90,17 @@ export const Config = z.object({
   promptPrefix: volatileField(z.string().default('').loose()),
   promptSuffix: volatileField(z.string().default('').loose()),
   agentSignal: volatileField(z.union(['off', 'tool-only', 'event-opt-in']).default('tool-only').loose()),
-  gaugeWatchPressure: volatileField(z.number()
-    .min(GAUGE_CONFIG_LIMITS.gaugeWatchPressure.min)
-    .max(GAUGE_CONFIG_LIMITS.gaugeWatchPressure.max)
+  gaugeWatchTokens: volatileField(z.number()
+    .min(GAUGE_CONFIG_LIMITS.gaugeWatchTokens.min)
+    .max(GAUGE_CONFIG_LIMITS.gaugeWatchTokens.max)
     .step(1)
-    .default(DEFAULT_GAUGE_SETTINGS.watchPressure)
+    .default(DEFAULT_GAUGE_SETTINGS.watchTokens)
     .loose()),
-  gaugeHandoffPressure: volatileField(z.number()
-    .min(GAUGE_CONFIG_LIMITS.gaugeHandoffPressure.min)
-    .max(GAUGE_CONFIG_LIMITS.gaugeHandoffPressure.max)
+  gaugeHandoffTokens: volatileField(z.number()
+    .min(GAUGE_CONFIG_LIMITS.gaugeHandoffTokens.min)
+    .max(GAUGE_CONFIG_LIMITS.gaugeHandoffTokens.max)
     .step(1)
-    .default(DEFAULT_GAUGE_SETTINGS.handoffPressure)
+    .default(DEFAULT_GAUGE_SETTINGS.handoffTokens)
     .loose()),
   gaugeSuggestionCooldownSeqs: volatileField(z.number()
     .min(GAUGE_CONFIG_LIMITS.gaugeSuggestionCooldownSeqs.min)

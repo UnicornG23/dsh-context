@@ -645,7 +645,7 @@ export function makeContextView(
     const spansReserved = source.detailState !== 'legacy' && source.detailState !== 'failed' && data.spans === undefined
     const token = useTokenWindow(sessionId, data, source.detailState, counts.steps, usage, breakdown)
     const head = headlineOf(data, pressure, breakdown)
-    const health = contextHealthOf(head.pct, requests, gaugeThresholds)
+    const health = contextHealthOf(head.tokens, head.pct, requests, gaugeThresholds)
 
     let activeTurn: number | null = hoverTurn
     if (activeTurn === null && hoveredSeq !== null)

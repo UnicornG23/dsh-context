@@ -213,7 +213,7 @@ export function makeContextSection(
     if (data === null || data.unsupported !== undefined) return null
     const line = headlineOf(data, pressure, breakdown)
     if (line.tokens <= 0 && data.last === undefined) return null
-    const health = contextHealthOf(line.pct, rows ?? [], gaugeThresholds)
+    const health = contextHealthOf(line.tokens, line.pct, rows ?? [], gaugeThresholds)
     const dismiss = (): void => {
       if (props.dismissOverlay !== undefined) props.dismissOverlay()
     }

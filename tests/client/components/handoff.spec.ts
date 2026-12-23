@@ -386,7 +386,7 @@ function deferred<T>(): { promise: Promise<T>; resolve(value: T): void; reject(r
 
 const HEAD: Headline = { tokens: 100, window: 1000, pct: 10, parts: [] }
 
-const HEALTH: GaugeHealth = { level: 'watch', pressurePct: 70, shrink: false, baseline: null, recent: [] }
+const HEALTH: GaugeHealth = { level: 'watch', tokens: 420_000, pressurePct: 70, shrink: false, baseline: null, recent: [] }
 
 function StubBar(): ReactElement {
   return h('div')

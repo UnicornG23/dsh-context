@@ -241,6 +241,38 @@ describe('handoff route: draft', () => {
     assert.equal(internal.code, 'gateway/internal')
     assert.equal(internal.message, 'clock exploded')
   })
+
+  test('prefers a valid model draft file over the generated draft and falls back otherwise', async () => {
+    const workspace = await tempDir()
+    const observe = () => Promise.resolve(observationOf({ workspace }).obs)
+    const h = armed(observe, { now: () => NOW, git: async () => ({}) })
+    const existing = completeWithFrontMatter('sess-1', 3).text
+    await writeHandoff(workspace, existing)
+    const modelDraft = completeWithFrontMatter('sess-1', 4).text
+    await writeFile(join(workspace, 'HANDOFF.draft.md'), modelDraft, 'utf8')
+    const preferred = valueOf(await h.call({ action: 'draft', sessionId: 'sess-1' }))
+    assert.equal(preferred.text, modelDraft)
+    assert.equal(preferred.hash, handoffHash(modelDraft))
+    assert.equal(preferred.baseHash, handoffHash(existing))
+    assert.equal((preferred.frontMatter as { handoff_id: string }).handoff_id, newHandoffId(NOW, 'sess-1', '4'))
+    await writeFile(join(workspace, 'HANDOFF.draft.md'), '# not a handoff', 'utf8')
+    const fallback = valueOf(await h.call({ action: 'draft', sessionId: 'sess-1' }))
+    assert.ok((fallback.text as string).includes('# HANDOFF — Handoff work'))
+    assert.equal((fallback.frontMatter as { status: string }).status, 'draft')
+    const blocked = await tempDir()
+    await mkdir(join(blocked, 'HANDOFF.draft.md'))
+    const blockedRoute = armed(() => Promise.resolve(observationOf({ workspace: blocked }).obs), { now: () => NOW, git: async () => ({}) })
+    const blockedDraft = valueOf(await blockedRoute.call({ action: 'draft', sessionId: 'sess-1' }))
+    assert.ok((blockedDraft.text as string).includes('# HANDOFF — Handoff work'))
+    const bare = await tempDir()
+    const bareDraft = completeWithFrontMatter('sess-1', 5).text
+    await writeFile(join(bare, 'HANDOFF.draft.md'), bareDraft, 'utf8')
+    const bareRoute = armed(() => Promise.resolve(observationOf({ workspace: bare, header: { id: 'sess-1', cwd: bare } }).obs), { now: () => NOW, git: async () => ({}) })
+    const barePreferred = valueOf(await bareRoute.call({ action: 'draft', sessionId: 'sess-1' }))
+    assert.equal(barePreferred.text, bareDraft)
+    assert.equal(barePreferred.baseHash, null)
+    assert.equal((barePreferred.session as { title: string | null }).title, null)
+  })
 })
 
 function completeWithFrontMatter(sessionId: string, seq: number): { text: string; hash: string } {

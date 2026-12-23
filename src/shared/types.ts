@@ -225,8 +225,8 @@ export interface PluginSettings {
   promptPrefix: string
   promptSuffix: string
   agentSignal: AgentSignalMode
-  gaugeWatchPressure: number
-  gaugeHandoffPressure: number
+  gaugeWatchTokens: number
+  gaugeHandoffTokens: number
   gaugeSuggestionCooldownSeqs: number
   gaugeEventCooldownSeqs: number
 }

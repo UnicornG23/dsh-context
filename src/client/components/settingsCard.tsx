@@ -383,20 +383,20 @@ function PreferenceRows(props: { t: Translate; state: SettingsState; set?: Setti
       <Group title={t('settings.group.gauge')}>
         <p className="lc-settings-note">{t('settings.gaugeHint')}</p>
         <NumberRow
-          label={t('settings.gaugeWatchPressure')}
-          value={state.gaugeWatchPressure}
-          min={GAUGE_CONFIG_LIMITS.gaugeWatchPressure.min}
-          max={GAUGE_CONFIG_LIMITS.gaugeWatchPressure.max}
+          label={t('settings.gaugeWatchTokens')}
+          value={state.gaugeWatchTokens}
+          min={GAUGE_CONFIG_LIMITS.gaugeWatchTokens.min}
+          max={GAUGE_CONFIG_LIMITS.gaugeWatchTokens.max}
           disabled={disabled}
-          onCommit={value => { set?.('gaugeWatchPressure', value) }}
+          onCommit={value => { set?.('gaugeWatchTokens', value) }}
         />
         <NumberRow
-          label={t('settings.gaugeHandoffPressure')}
-          value={state.gaugeHandoffPressure}
-          min={GAUGE_CONFIG_LIMITS.gaugeHandoffPressure.min}
-          max={GAUGE_CONFIG_LIMITS.gaugeHandoffPressure.max}
+          label={t('settings.gaugeHandoffTokens')}
+          value={state.gaugeHandoffTokens}
+          min={GAUGE_CONFIG_LIMITS.gaugeHandoffTokens.min}
+          max={GAUGE_CONFIG_LIMITS.gaugeHandoffTokens.max}
           disabled={disabled}
-          onCommit={value => { set?.('gaugeHandoffPressure', value) }}
+          onCommit={value => { set?.('gaugeHandoffTokens', value) }}
         />
         <NumberRow
           label={t('settings.gaugeSuggestionCooldownSeqs')}

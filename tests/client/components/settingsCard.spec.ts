@@ -19,7 +19,7 @@ function hookFor(state: SettingsState) {
 }
 
 function stateOf(partial: Partial<SettingsState> = {}): SettingsState {
-  return { status: 'ready', placement: 'all', granularity: 'step', mode: 'total', metric: 'duration', deltaBase: 'step', toolSort: 'count', fileSort: 'count', insightsEntry: 'show', overviewAutoSteps: '100', overviewRange: '30d', fleetTab: 'show', sessionPanelCard: 'show', balanceSource: 'account', promptPrefix: '', promptSuffix: '', agentSignal: 'tool-only', gaugeWatchPressure: 60, gaugeHandoffPressure: 80, gaugeSuggestionCooldownSeqs: 8, gaugeEventCooldownSeqs: 8, writable: true, ...partial }
+  return { status: 'ready', placement: 'all', granularity: 'step', mode: 'total', metric: 'duration', deltaBase: 'step', toolSort: 'count', fileSort: 'count', insightsEntry: 'show', overviewAutoSteps: '100', overviewRange: '30d', fleetTab: 'show', sessionPanelCard: 'show', balanceSource: 'account', promptPrefix: '', promptSuffix: '', agentSignal: 'tool-only', gaugeWatchTokens: 400000, gaugeHandoffTokens: 650000, gaugeSuggestionCooldownSeqs: 8, gaugeEventCooldownSeqs: 8, writable: true, ...partial }
 }
 
 function menuItems(): HTMLElement[] {
@@ -262,27 +262,27 @@ describe('PluginConfigCard (the Plugins-page seat)', () => {
     }))
     const inputs = queryAll<HTMLInputElement>(m.container, '.lc-settings-number')
     assert.ok(inputs.every(i => !i.disabled))
-    assert.deepEqual(inputs.map(i => i.value), ['60', '80', '8', '8'])
-    assert.deepEqual(inputs.map(i => [i.min, i.max, i.step]), [['1', '99', '1'], ['2', '100', '1'], ['0', '10000', '1'], ['0', '10000', '1']])
+    assert.deepEqual(inputs.map(i => i.value), ['400000', '650000', '8', '8'])
+    assert.deepEqual(inputs.map(i => [i.min, i.max, i.step]), [['1', '9999999', '1'], ['2', '10000000', '1'], ['0', '10000', '1'], ['0', '10000', '1']])
 
     await focus(inputs[0])
-    await typeText(inputs[0], '70')
-    assert.equal(inputs[0].value, '70')
+    await typeText(inputs[0], '410000')
+    assert.equal(inputs[0].value, '410000')
     assert.deepEqual(calls, [], 'typing does not write the wire')
     await blur(inputs[0])
-    assert.deepEqual(calls, [['gaugeWatchPressure', 70]], 'the blur commits the draft')
+    assert.deepEqual(calls, [['gaugeWatchTokens', 410000]], 'the blur commits the draft')
 
     await focus(inputs[1])
-    await typeText(inputs[1], '85')
+    await typeText(inputs[1], '660000')
     await press(inputs[1], { key: 'Enter' })
-    assert.deepEqual(calls, [['gaugeWatchPressure', 70], ['gaugeHandoffPressure', 85]], 'Enter commits the draft')
+    assert.deepEqual(calls, [['gaugeWatchTokens', 410000], ['gaugeHandoffTokens', 660000]], 'Enter commits the draft')
 
     await focus(inputs[0])
-    await typeText(inputs[0], '61')
+    await typeText(inputs[0], '400001')
     await press(inputs[0], { key: 'Tab' })
     assert.equal(calls.length, 2, 'other keys leave the draft uncommitted')
     await blur(inputs[0])
-    assert.deepEqual(calls[calls.length - 1], ['gaugeWatchPressure', 61])
+    assert.deepEqual(calls[calls.length - 1], ['gaugeWatchTokens', 400001])
 
     await focus(inputs[2])
     await typeText(inputs[2], '12.6')
@@ -306,22 +306,22 @@ describe('PluginConfigCard (the Plugins-page seat)', () => {
     await focus(inputs[0])
     await typeText(inputs[0], '')
     await blur(inputs[0])
-    assert.equal(inputs[0].value, '60', 'an empty draft reverts')
+    assert.equal(inputs[0].value, '400000', 'an empty draft reverts')
     await focus(inputs[0])
-    await typeText(inputs[0], '60')
+    await typeText(inputs[0], '400000')
     await blur(inputs[0])
     assert.deepEqual(calls, [], 'an unchanged draft commits nothing')
     await focus(inputs[0])
-    await typeText(inputs[0], '75')
+    await typeText(inputs[0], '425000')
     await m.unmount()
-    assert.deepEqual(calls, [['gaugeWatchPressure', 75]], 'an unmount commits a pending draft')
+    assert.deepEqual(calls, [['gaugeWatchTokens', 425000]], 'an unmount commits a pending draft')
 
     const noSet = await mount(h(PluginConfigCard, { useContextSettings: hookFor(stateOf()) }))
     const input = query<HTMLInputElement>(noSet.container, '.lc-settings-number')
     await focus(input)
     await typeText(input, '0')
     await blur(input)
-    assert.equal(input.value, '60', 'without a setter the next render restores the served value')
+    assert.equal(input.value, '400000', 'without a setter the next render restores the served value')
     await noSet.unmount()
 
     assert.equal(clampNumberDraft('1e999', 60, 1, 99), 60, 'a non-finite draft reverts')

@@ -133,7 +133,7 @@ export function makeContextModal(
     }, [])
 
     const head = headlineOf(data, pressure, breakdown)
-    const health = contextHealthOf(head.pct, data.requests, gaugeThresholds)
+    const health = contextHealthOf(head.tokens, head.pct, data.requests, gaugeThresholds)
     const subtitle = providerModelLabelOf(data.provider, data.model, data.reasoningEffort)
 
     return (

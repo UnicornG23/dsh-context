@@ -18,6 +18,7 @@ import {
 import { MEMORY_FILE_NAME } from '../shared/memoryIndex'
 import {
   HANDOFF_ARCHIVE_DIR,
+  HANDOFF_DRAFT_FILE_NAME,
   HANDOFF_FILE_NAME,
   buildHandoffDraft,
   completeHandoff,
@@ -168,6 +169,27 @@ export async function readHandoffFile(workspace: string): Promise<HandoffFileSta
   } catch (err) {
     if (err instanceof WorkspaceFileError) throw routeError('dsh-context/handoff-unsafe-path', err.message)
     throw routeError('dsh-context/handoff-io', `Cannot read HANDOFF.md: ${messageOf(err)}`)
+  }
+}
+
+export async function readHandoffDraftFile(workspace: string): Promise<HandoffFileState | null> {
+  try {
+    return await readWorkspaceFile(workspace, HANDOFF_DRAFT_FILE_NAME)
+  } catch {
+    return null
+  }
+}
+
+export async function writeHandoffDraftFile(workspace: string, text: string, suffix: string): Promise<void> {
+  const target = join(workspace, HANDOFF_DRAFT_FILE_NAME)
+  const tmp = join(workspace, `.HANDOFF.draft.${suffix}.tmp`)
+  try {
+    await writeFile(tmp, text, { encoding: 'utf8', flag: 'wx' })
+    await rename(tmp, target)
+  } catch (err) {
+    /* v8 ignore next 1 */
+    await rm(tmp, { force: true }).catch(() => {})
+    throw routeError('dsh-context/handoff-write-failed', `Cannot write ${HANDOFF_DRAFT_FILE_NAME}: ${messageOf(err)}`)
   }
 }
 
@@ -380,6 +402,21 @@ export function watchHandoffRoute(ctx: Context, options: HandoffRouteOptions = {
     const session = await sessionSnapshotOf(ctx, sessionId)
     const workspace = resolve(session.cwd)
     const file = await readHandoffFile(workspace)
+    const modelDraft = await readHandoffDraftFile(workspace)
+    if (modelDraft !== null) {
+      const parsed = parseHandoff(modelDraft.text)
+      if (parsed.ok) {
+        return {
+          text: modelDraft.text,
+          path: join(workspace, HANDOFF_FILE_NAME),
+          hash: handoffHash(modelDraft.text),
+          baseHash: file === null ? null : file.hash,
+          frontMatter: parsed.doc.frontMatter,
+          status: statusValueOf(workspace, file, undefined),
+          session: { id: session.id, seq: session.seq, title: session.title ?? null },
+        }
+      }
+    }
     let git: GitState
     try {
       git = await gitOf(workspace)

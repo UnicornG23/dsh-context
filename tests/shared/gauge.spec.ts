@@ -18,25 +18,25 @@ function occupancyData(input: {
   return data as unknown as Pick<ContextTimeline, 'current' | 'last' | 'requests' | 'contextWindow'>
 }
 
-test('reports unknown when there is neither pressure nor output data', () => {
+test('reports unknown when there is neither occupancy nor output data', () => {
   assert.deepEqual(computeGaugeHealth({}), {
-    level: 'unknown', pressurePct: null, shrink: false, baseline: null, recent: [],
+    level: 'unknown', tokens: null, pressurePct: null, shrink: false, baseline: null, recent: [],
   })
-  assert.deepEqual(computeGaugeHealth({ pressurePct: Number.NaN, outputs: [null, undefined, -1, Number.POSITIVE_INFINITY] }), {
-    level: 'unknown', pressurePct: null, shrink: false, baseline: null, recent: [],
+  assert.deepEqual(computeGaugeHealth({ tokens: Number.NaN, pressurePct: Number.NaN, outputs: [null, undefined, -1, Number.POSITIVE_INFINITY] }), {
+    level: 'unknown', tokens: null, pressurePct: null, shrink: false, baseline: null, recent: [],
   })
 })
 
-test('uses pressure thresholds for watch and handoff', () => {
-  assert.equal(computeGaugeHealth({ pressurePct: 59.9, outputs: [100] }).level, 'healthy')
-  assert.equal(computeGaugeHealth({ pressurePct: 60 }).level, 'watch')
-  assert.equal(computeGaugeHealth({ pressurePct: 79.9 }).level, 'watch')
-  assert.equal(computeGaugeHealth({ pressurePct: 80 }).level, 'handoff')
-  assert.equal(computeGaugeHealth({ pressurePct: -5, outputs: [10] }).pressurePct, 0)
+test('uses token thresholds for watch and handoff', () => {
+  assert.equal(computeGaugeHealth({ tokens: 399_999, outputs: [100] }).level, 'healthy')
+  assert.equal(computeGaugeHealth({ tokens: 400_000 }).level, 'watch')
+  assert.equal(computeGaugeHealth({ tokens: 649_999 }).level, 'watch')
+  assert.equal(computeGaugeHealth({ tokens: 650_000 }).level, 'handoff')
+  assert.equal(computeGaugeHealth({ tokens: -5, outputs: [10] }).tokens, 0)
 })
 
 test('detects two consecutive shrunken outputs against the median baseline', () => {
-  const health = computeGaugeHealth({ pressurePct: 65, outputs: [180, 200, 220, 210, 40, 45] })
+  const health = computeGaugeHealth({ tokens: 450_000, outputs: [180, 200, 220, 210, 40, 45] })
   assert.equal(health.baseline, 205)
   assert.equal(health.shrink, true)
   assert.equal(health.level, 'handoff')
@@ -44,34 +44,37 @@ test('detects two consecutive shrunken outputs against the median baseline', () 
 })
 
 test('does not flag a single small output, a tiny baseline, or one normal recent output', () => {
-  assert.equal(computeGaugeHealth({ pressurePct: 65, outputs: [180, 200, 220, 40] }).shrink, false)
-  assert.equal(computeGaugeHealth({ pressurePct: 65, outputs: [20, 40, 10, 10] }).shrink, false)
-  assert.equal(computeGaugeHealth({ pressurePct: 65, outputs: [180, 200, 220, 40, 120] }).shrink, false)
-  assert.equal(computeGaugeHealth({ pressurePct: 65, outputs: [40, 45] }).baseline, null)
-  const belowFloor = computeGaugeHealth({ pressurePct: 45, outputs: [180, 200, 220, 40, 45] })
+  assert.equal(computeGaugeHealth({ tokens: 450_000, outputs: [180, 200, 220, 40] }).shrink, false)
+  assert.equal(computeGaugeHealth({ tokens: 450_000, outputs: [20, 40, 10, 10] }).shrink, false)
+  assert.equal(computeGaugeHealth({ tokens: 450_000, outputs: [180, 200, 220, 40, 120] }).shrink, false)
+  assert.equal(computeGaugeHealth({ tokens: 450_000, outputs: [40, 45] }).baseline, null)
+  const belowFloor = computeGaugeHealth({ tokens: 390_000, outputs: [180, 200, 220, 40, 45] })
   assert.equal(belowFloor.shrink, false)
   assert.equal(belowFloor.level, 'healthy')
 })
 
-test('escalates shrunken output under high pressure to handoff', () => {
-  const health = computeGaugeHealth({ pressurePct: 70, outputs: [180, 200, 220, 40, 45] })
-  assert.equal(health.level, 'handoff')
-  assert.equal(shouldInjectGauge(health), true)
-  assert.equal(shouldInjectGauge(computeGaugeHealth({ pressurePct: 45, outputs: [180, 200, 220, 40, 45] })), false)
-  assert.equal(shouldInjectGauge(computeGaugeHealth({ pressurePct: 70, outputs: [180, 200, 220, 210, 200] })), false)
+test('injects at watch and handoff pressure, not only on shrunk output', () => {
+  const shrink = computeGaugeHealth({ tokens: 450_000, outputs: [180, 200, 220, 40, 45] })
+  assert.equal(shrink.level, 'handoff')
+  assert.equal(shouldInjectGauge(shrink), true)
+  assert.equal(shouldInjectGauge(computeGaugeHealth({ tokens: 390_000, outputs: [180, 200, 220, 40, 45] })), false)
+  assert.equal(shouldInjectGauge(computeGaugeHealth({ tokens: 420_000, outputs: [180, 200, 220, 210, 200] })), true)
+  assert.equal(shouldInjectGauge(computeGaugeHealth({ tokens: 700_000, outputs: [180, 200, 220, 210, 200] })), true)
 })
 
 test('averages even baselines and ignores older samples beyond the window', () => {
-  const health = computeGaugeHealth({ pressurePct: 40, outputs: [100000, 100000, 100, 200, 300, 400, 500, 600, 700, 800, 20, 30] })
+  const health = computeGaugeHealth({ tokens: 420_000, outputs: [100000, 100000, 100, 200, 300, 400, 500, 600, 700, 800, 20, 30] })
   assert.equal(health.baseline, 450)
-  assert.equal(computeGaugeHealth({ pressurePct: 40, outputs: [100, 200, 10, 10] }).baseline, 150)
+  assert.equal(computeGaugeHealth({ tokens: 420_000, outputs: [100, 200, 10, 10] }).baseline, 150)
   assert.equal(GAUGE_THRESHOLDS.streak, 2)
 })
 
-test('builds a compact model-facing hint line', () => {
-  const health = computeGaugeHealth({ pressurePct: 70.4, outputs: [180, 200, 220, 40, 45] })
-  assert.equal(gaugeHintText(health), '[gauge] context 70% | outputs 40, 45 tok vs baseline 200 | consider summarizing progress or wrapping up soon')
-  assert.equal(gaugeHintText(computeGaugeHealth({})), '[gauge] context ?% | outputs ? tok vs baseline ? | consider summarizing progress or wrapping up soon')
+test('builds compact model-facing hint lines', () => {
+  const handoff = computeGaugeHealth({ tokens: 450_000, pressurePct: 70.4, outputs: [180, 200, 220, 40, 45] })
+  assert.equal(gaugeHintText(handoff), '[gauge] context 450000 tokens (70%) | record a handoff draft with context_handoff_draft, then suggest starting a new session')
+  assert.equal(gaugeHintText(computeGaugeHealth({ tokens: 420_000, pressurePct: 40 })), '[gauge] context 420000 tokens (40%) | record a handoff draft with context_handoff_draft before continuing')
+  assert.equal(gaugeHintText(computeGaugeHealth({})), '[gauge] context ? tokens (?) | outputs ? tok vs baseline ? | consider summarizing progress or wrapping up soon')
+  assert.equal(gaugeHintText(computeGaugeHealth({ tokens: 100_000, outputs: [180, 200, 220, 40, 45] })), '[gauge] context 100000 tokens (?) | outputs 40, 45 tok vs baseline 200 | consider summarizing progress or wrapping up soon')
 })
 
 test('derives occupancy from projected, sampled, derived, and current totals', () => {
