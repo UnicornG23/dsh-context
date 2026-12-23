@@ -94,22 +94,26 @@ export const Config = z.object({
     .min(GAUGE_CONFIG_LIMITS.gaugeWatchPressure.min)
     .max(GAUGE_CONFIG_LIMITS.gaugeWatchPressure.max)
     .step(1)
-    .default(DEFAULT_GAUGE_SETTINGS.watchPressure)),
+    .default(DEFAULT_GAUGE_SETTINGS.watchPressure)
+    .loose()),
   gaugeHandoffPressure: volatileField(z.number()
     .min(GAUGE_CONFIG_LIMITS.gaugeHandoffPressure.min)
     .max(GAUGE_CONFIG_LIMITS.gaugeHandoffPressure.max)
     .step(1)
-    .default(DEFAULT_GAUGE_SETTINGS.handoffPressure)),
+    .default(DEFAULT_GAUGE_SETTINGS.handoffPressure)
+    .loose()),
   gaugeSuggestionCooldownSeqs: volatileField(z.number()
     .min(GAUGE_CONFIG_LIMITS.gaugeSuggestionCooldownSeqs.min)
     .max(GAUGE_CONFIG_LIMITS.gaugeSuggestionCooldownSeqs.max)
     .step(1)
-    .default(DEFAULT_GAUGE_SETTINGS.suggestionCooldownSeqs)),
+    .default(DEFAULT_GAUGE_SETTINGS.suggestionCooldownSeqs)
+    .loose()),
   gaugeEventCooldownSeqs: volatileField(z.number()
     .min(GAUGE_CONFIG_LIMITS.gaugeEventCooldownSeqs.min)
     .max(GAUGE_CONFIG_LIMITS.gaugeEventCooldownSeqs.max)
     .step(1)
-    .default(DEFAULT_GAUGE_SETTINGS.eventCooldownSeqs)),
+    .default(DEFAULT_GAUGE_SETTINGS.eventCooldownSeqs)
+    .loose()),
 })
 
 export function resolveBounds(config: Config | undefined): FoldBounds {

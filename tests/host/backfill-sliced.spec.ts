@@ -861,15 +861,33 @@ describe('Config validator (cordis Standard Schema face)', () => {
     assert.throws(() => Config({ maxNodes: -1 }))
     assert.throws(() => Config({ maxEvents: 1.5 }))
     assert.throws(() => Config({ maxKeptTurns: '300' } as unknown as Config))
-    assert.throws(() => Config({ gaugeWatchPressure: 0 }))
-    assert.throws(() => Config({ gaugeHandoffPressure: 101 }))
-    assert.throws(() => Config({ gaugeSuggestionCooldownSeqs: -1 }))
-    assert.throws(() => Config({ gaugeEventCooldownSeqs: 1.5 }))
-    assert.throws(() => Config({ gaugeWatchPressure: '70' } as unknown as Config))
   })
 
   test('unknown keys merge through (schemastery objects are not key-strict)', () => {
     assert.equal(deref(Config({ unknown: 1 }).maxEvents), DEFAULT_BOUNDS.maxEvents)
+  })
+
+  test('accepts volatile config refs on the gauge fields like the loader passes at runtime', () => {
+    assert.doesNotThrow(() => Config({
+      agentSignal: { get: () => 'off' },
+      gaugeWatchPressure: { get: () => 70 },
+      gaugeHandoffPressure: { get: () => 85 },
+      gaugeSuggestionCooldownSeqs: { get: () => 12 },
+      gaugeEventCooldownSeqs: { get: () => 16 },
+    } as unknown as Config))
+  })
+
+  test('degrades invalid gauge values to defaults instead of rejecting the loader config', () => {
+    const resolved = Config({
+      gaugeWatchPressure: 0,
+      gaugeHandoffPressure: 101,
+      gaugeSuggestionCooldownSeqs: -1,
+      gaugeEventCooldownSeqs: 1.5,
+    })
+    assert.equal(deref(resolved.gaugeWatchPressure), 60)
+    assert.equal(deref(resolved.gaugeHandoffPressure), 80)
+    assert.equal(deref(resolved.gaugeSuggestionCooldownSeqs), 8)
+    assert.equal(deref(resolved.gaugeEventCooldownSeqs), 8)
   })
 })
 

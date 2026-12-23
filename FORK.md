@@ -252,6 +252,9 @@ context gauge, while keeping model-side prompt injection as close to zero as pos
     via `useGaugeThresholds` and pass the live thresholds to `contextHealthOf`.
   - Ranges (`GAUGE_CONFIG_LIMITS`) are shared by the config schema, normalization,
     settings parsing, and number rows.
+  - The gauge config fields are `.loose()` like the other volatile preferences, so the
+    volatile ref objects the loader passes at runtime pass Config resolution at load;
+    runtime readers still clamp the raw values.
   - Tests: new `tests/shared/gaugeConfig.spec.ts` and
     `tests/client/contextHealth.spec.ts`, plus config, agentSignal, handoff route,
     settings, and settings-card updates.
