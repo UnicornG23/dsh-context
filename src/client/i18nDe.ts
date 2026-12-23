@@ -152,7 +152,7 @@ export const DICT_DE = {
   'settings.promptPlaceholder': 'Leer lassen zum Deaktivieren',
   'settings.group.agent': 'Modellsignal',
   'settings.agentSignal': 'Modellseitiger Kanal',
-  'settings.agentSignalHint': 'Aus: nur Benutzeroberfläche. Nur Tool: ein schreibgeschütztes Tool, keine automatischen Nachrichten. Ereignis-Opt-in: hängt bei Auslösern zusätzlich einen kurzen Hinweis am Ende an, mit Abkühlzeit. Änderungen gelten sofort; ein Moduswechsel ändert einmal das gecachte Präfix, daher wird eine neue Sitzung empfohlen.',
+  'settings.agentSignalHint': 'Aus: nur Benutzeroberfläche. Nur Tool: schreibgeschützte Tools (context_gauge, context_handoff, context_memory), keine automatischen Nachrichten. Ereignis-Opt-in: hängt bei Auslösern zusätzlich einen kurzen Hinweis am Ende an, mit Abkühlzeit. Änderungen gelten sofort; ein Moduswechsel ändert einmal das gecachte Präfix, daher wird eine neue Sitzung empfohlen.',
   'settings.agentSignal.off': 'Aus (nur UI)',
   'settings.agentSignal.toolOnly': 'Nur Tool (Standard)',
   'settings.agentSignal.eventOptIn': 'Ereignis-Opt-in (Hinweis am Ende)',

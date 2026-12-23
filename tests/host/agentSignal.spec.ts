@@ -62,6 +62,7 @@ function harness(options: {
   projections?: Projections
   failFirstRegister?: boolean
   failFirstHandoffRegister?: boolean
+  failFirstMemoryRegister?: boolean
   omitTools?: boolean
   omitSessions?: boolean
   omitTokenMeter?: boolean
@@ -75,6 +76,7 @@ function harness(options: {
   const disposed = { count: 0 }
   let failRegister = options.failFirstRegister === true
   let failHandoffRegister = options.failFirstHandoffRegister === true
+  let failMemoryRegister = options.failFirstMemoryRegister === true
   const pressureValue = options.pressure === undefined
     ? { pressureTokens: 700, contextWindow: 1000 }
     : options.pressure ?? undefined
@@ -94,6 +96,10 @@ function harness(options: {
         if (failHandoffRegister && tool.name === 'context_handoff') {
           failHandoffRegister = false
           throw new Error('handoff register failed')
+        }
+        if (failMemoryRegister && tool.name === 'context_memory') {
+          failMemoryRegister = false
+          throw new Error('memory register failed')
         }
         registrations.push(tool)
         return () => { disposed.count += 1 }
@@ -309,8 +315,8 @@ test('applyAgentSignal registers gauge and handoff tools when enabled and their 
     assistant({ outputTokens: 45 }),
   ])
   const h = harness({ config: { agentSignal: 'tool-only' }, session })
-  assert.equal(h.registrations.length, 2)
-  assert.deepEqual(h.registrations.map(tool => tool.name), ['context_gauge', 'context_handoff'])
+  assert.equal(h.registrations.length, 3)
+  assert.deepEqual(h.registrations.map(tool => tool.name), ['context_gauge', 'context_handoff', 'context_memory'])
   const tool = h.registrations[0]
   assert.equal(tool.name, 'context_gauge')
   assert.match(tool.description, /Read-only context gauge/)
@@ -400,36 +406,45 @@ test('the gauge tool reads configured thresholds live', async () => {
 test('applyAgentSignal toggles the tool with volatile updates, logs failures, and cleans up', () => {
   let mode = 'tool-only'
   const h = harness({ config: { agentSignal: { get: () => mode } } })
-  assert.equal(h.registrations.length, 2)
+  assert.equal(h.registrations.length, 3)
   h.emit('loader/volatile-update')
-  assert.equal(h.registrations.length, 2)
+  assert.equal(h.registrations.length, 3)
   assert.equal(h.disposed.count, 0)
   mode = 'off'
   h.emit('loader/volatile-update')
-  assert.equal(h.disposed.count, 2)
+  assert.equal(h.disposed.count, 3)
   h.emit('loader/volatile-update')
-  assert.equal(h.disposed.count, 2)
+  assert.equal(h.disposed.count, 3)
   mode = 'event-opt-in'
   h.emit('loader/volatile-update')
-  assert.equal(h.registrations.length, 4)
+  assert.equal(h.registrations.length, 6)
   for (const cleanup of h.cleanups) cleanup()
-  assert.equal(h.disposed.count, 4)
+  assert.equal(h.disposed.count, 6)
   const off = harness({ config: { agentSignal: 'off' } })
   assert.equal(off.registrations.length, 0)
   for (const cleanup of off.cleanups) cleanup()
   assert.equal(off.disposed.count, 0)
   const failing = harness({ config: { agentSignal: 'tool-only' }, failFirstRegister: true })
-  assert.equal(failing.registrations.length, 1)
+  assert.equal(failing.registrations.length, 2)
   assert.equal(failing.registrations[0].name, 'context_handoff')
+  assert.equal(failing.registrations[1].name, 'context_memory')
   assert.match(failing.warnings[0] ?? '', /gauge tool registration failed/)
   failing.emit('loader/volatile-update')
-  assert.equal(failing.registrations.length, 2)
+  assert.equal(failing.registrations.length, 3)
   const handoffFailing = harness({ config: { agentSignal: 'tool-only' }, failFirstHandoffRegister: true })
-  assert.equal(handoffFailing.registrations.length, 1)
+  assert.equal(handoffFailing.registrations.length, 2)
   assert.equal(handoffFailing.registrations[0].name, 'context_gauge')
+  assert.equal(handoffFailing.registrations[1].name, 'context_memory')
   assert.match(handoffFailing.warnings[0] ?? '', /handoff tool registration failed/)
   handoffFailing.emit('loader/volatile-update')
-  assert.equal(handoffFailing.registrations.length, 2)
+  assert.equal(handoffFailing.registrations.length, 3)
+  const memoryFailing = harness({ config: { agentSignal: 'tool-only' }, failFirstMemoryRegister: true })
+  assert.equal(memoryFailing.registrations.length, 2)
+  assert.equal(memoryFailing.registrations[0].name, 'context_gauge')
+  assert.equal(memoryFailing.registrations[1].name, 'context_handoff')
+  assert.match(memoryFailing.warnings[0] ?? '', /memory tool registration failed/)
+  memoryFailing.emit('loader/volatile-update')
+  assert.equal(memoryFailing.registrations.length, 3)
   assert.equal(harness({ config: { agentSignal: 'tool-only' }, omitTools: true }).registrations.length, 0)
   assert.equal(harness({ config: { agentSignal: 'tool-only' }, omitSessions: true }).registrations.length, 0)
   assert.equal(harness({ config: { agentSignal: 'tool-only' }, omitTokenMeter: true }).registrations.length, 0)
@@ -546,12 +561,12 @@ test('reloading injected services does not duplicate listeners or hints', async 
   const h = harness({ config: { agentSignal: 'event-opt-in' }, session })
   assert.equal(h.listeners.get('agent/pre-step')?.length, 1)
   assert.equal(h.listeners.get('loader/volatile-update')?.length, 1)
-  assert.equal(h.registrations.length, 2)
+  assert.equal(h.registrations.length, 3)
   h.reload()
   assert.equal(h.listeners.get('agent/pre-step')?.length, 1)
   assert.equal(h.listeners.get('loader/volatile-update')?.length, 1)
-  assert.equal(h.registrations.length, 4)
-  assert.equal(h.disposed.count, 2)
+  assert.equal(h.registrations.length, 6)
+  assert.equal(h.disposed.count, 3)
   const result = await h.preStep()!({ agent: { session }, step: 2 }, () => enter([]))
   assert.equal(result.messages?.length, 1)
 })

@@ -1,5 +1,5 @@
-import { constants, type Stats } from 'node:fs'
-import { copyFile, lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { copyFile, mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { join, resolve } from 'node:path'
@@ -8,12 +8,14 @@ import { stringOf } from '../shared/decode'
 import type { GaugeHealth } from '../shared/gauge'
 import { gaugeThresholdsOf, readGaugeSettings, type GaugeSettings } from '../shared/gaugeConfig'
 import {
+  HANDOFF_SUGGESTION_MEMORY_LIMIT,
   dismissHandoffSuggestion,
   handoffSuggestionStateOf,
   handoffSuggestionUnavailable,
   type HandoffSuggestionMemory,
   type HandoffSuggestionValue,
 } from '../shared/handoffSuggestion'
+import { MEMORY_FILE_NAME } from '../shared/memoryIndex'
 import {
   HANDOFF_ARCHIVE_DIR,
   HANDOFF_FILE_NAME,
@@ -34,10 +36,10 @@ import { gaugeReadingOf } from './agentSignal'
 import type { Config } from './config'
 import { asRecord } from './record'
 import { failure, mountPostRoute, readBody, reply } from './postRoute'
+import type { SuggestionMemoryStore } from './suggestionStore'
+import { WorkspaceFileError, lstatOrNull, readWorkspaceFile, type WorkspaceFileState } from './workspaceFile'
 
 export const HANDOFF_ROUTE = '/api/dsh-context/handoff'
-
-const MAX_SUGGESTION_SESSIONS = 64
 
 export interface GitState {
   head?: string
@@ -51,6 +53,7 @@ export interface HandoffRouteOptions {
   git?: (workspace: string) => Promise<GitState>
   random?: () => string
   config?: Config
+  suggestionMemoryStore?: SuggestionMemoryStore
 }
 
 class HandoffRouteError extends Error {
@@ -157,31 +160,13 @@ async function sessionSnapshotOf(ctx: Context, sessionId: string): Promise<Sessi
   }
 }
 
-async function lstatOrNull(target: string): Promise<Stats | null> {
-  try {
-    return await lstat(target)
-  } catch (err) {
-    if ((err as { code?: unknown }).code === 'ENOENT') return null
-    throw err
-  }
-}
-
-export interface HandoffFileState {
-  text: string
-  hash: string
-  mtime: number
-}
+export type HandoffFileState = WorkspaceFileState
 
 export async function readHandoffFile(workspace: string): Promise<HandoffFileState | null> {
-  const target = join(workspace, HANDOFF_FILE_NAME)
   try {
-    const info = await lstatOrNull(target)
-    if (info === null) return null
-    if (info.isSymbolicLink() || !info.isFile()) throw routeError('dsh-context/handoff-unsafe-path', 'HANDOFF.md must be a regular file inside the workspace.')
-    const text = await readFile(target, 'utf8')
-    return { text, hash: handoffHash(text), mtime: info.mtimeMs }
+    return await readWorkspaceFile(workspace, HANDOFF_FILE_NAME)
   } catch (err) {
-    if (err instanceof HandoffRouteError) throw err
+    if (err instanceof WorkspaceFileError) throw routeError('dsh-context/handoff-unsafe-path', err.message)
     throw routeError('dsh-context/handoff-io', `Cannot read HANDOFF.md: ${messageOf(err)}`)
   }
 }
@@ -327,7 +312,7 @@ function rememberSuggestion(
   map.delete(sessionId)
   if (memory === null) return
   map.set(sessionId, memory)
-  if (map.size > MAX_SUGGESTION_SESSIONS) map.delete(map.keys().next().value as string)
+  if (map.size > HANDOFF_SUGGESTION_MEMORY_LIMIT) map.delete(map.keys().next().value as string)
 }
 
 function withLock<T>(locks: Map<string, Promise<void>>, key: string, task: () => Promise<T>): Promise<T> {
@@ -347,6 +332,20 @@ export function watchHandoffRoute(ctx: Context, options: HandoffRouteOptions = {
   const randomOf = options.random ?? (() => randomBytes(6).toString('hex'))
   const locks = new Map<string, Promise<void>>()
   const suggestions = new Map<string, HandoffSuggestionMemory>()
+  const store = options.suggestionMemoryStore
+  const remember = (sessionId: string, memory: HandoffSuggestionMemory | null): void => {
+    const previous = suggestions.get(sessionId) ?? null
+    rememberSuggestion(suggestions, sessionId, memory)
+    if (store === undefined || previous === memory) return
+    try {
+      store.save([...suggestions.entries()])
+    } catch {}
+  }
+  if (store !== undefined) {
+    try {
+      for (const [sessionId, memory] of store.load()) rememberSuggestion(suggestions, sessionId, memory)
+    } catch {}
+  }
   const sourceOf = (sessionId: string): LiveSuggestionSource | null =>
     liveSuggestionSourceOf(ctx, sessionId, readGaugeSettings(options.config))
 
@@ -354,7 +353,7 @@ export function watchHandoffRoute(ctx: Context, options: HandoffRouteOptions = {
     const source = sourceOf(sessionId)
     if (source === null) return handoffSuggestionUnavailable()
     const next = handoffSuggestionStateOf(source.health, source.seq, suggestions.get(sessionId) ?? null, source.cooldown)
-    rememberSuggestion(suggestions, sessionId, next.memory)
+    remember(sessionId, next.memory)
     return next.value
   }
 
@@ -363,11 +362,11 @@ export function watchHandoffRoute(ctx: Context, options: HandoffRouteOptions = {
     if (source === null) return handoffSuggestionUnavailable()
     const current = handoffSuggestionStateOf(source.health, source.seq, suggestions.get(sessionId) ?? null, source.cooldown)
     if (current.memory === null) {
-      rememberSuggestion(suggestions, sessionId, null)
+      remember(sessionId, null)
       return current.value
     }
     const memory = dismissHandoffSuggestion(current.memory, source.seq)
-    rememberSuggestion(suggestions, sessionId, memory)
+    remember(sessionId, memory)
     return handoffSuggestionStateOf(source.health, source.seq, memory, source.cooldown).value
   }
 
@@ -432,13 +431,15 @@ export function watchHandoffRoute(ctx: Context, options: HandoffRouteOptions = {
       await writeAtomic(workspace, finalText, randomOf())
       const previous = suggestions.get(sessionId)
       const cooldownSeq = sourceOf(sessionId)?.seq ?? session.seq
-      rememberSuggestion(suggestions, sessionId, {
+      remember(sessionId, {
         active: false,
         level: previous?.level ?? 'watch',
         lastSeq: cooldownSeq,
         dismissed: true,
       })
       const path = join(workspace, HANDOFF_FILE_NAME)
+      const memoryFile = await readWorkspaceFile(workspace, MEMORY_FILE_NAME).catch(() => null)
+      const memoryPath = memoryFile === null ? null : join(workspace, MEMORY_FILE_NAME)
       return {
         path,
         hash,
@@ -455,6 +456,7 @@ export function watchHandoffRoute(ctx: Context, options: HandoffRouteOptions = {
           goal: doc.goal,
           state: doc.state,
           nextAction: doc.nextAction,
+          ...memoryPath === null ? {} : { memoryPath },
         }),
       }
     })

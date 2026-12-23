@@ -28,6 +28,8 @@ import { applyAgentSignal } from './agentSignal'
 import { watchStepIdentity } from './stepIdentity'
 import { watchSkillCatalog } from './skills'
 import { watchHandoffRoute } from './handoff'
+import { SUGGESTION_MEMORY_FILE, createSuggestionMemoryStore } from './suggestionStore'
+import { storagePathOf } from './storage'
 import { watchRecomChannel } from './recoms'
 import { watchSnapshotRoute } from './snapshotRoute'
 import { watchTimelineRowSweep } from './sweep'
@@ -54,7 +56,10 @@ export function apply(ctx: Context, config: Config): void {
   watchBalanceChannel(ctx, harnessVersion ?? '0.0.0')
   watchRecomChannel(ctx, { warm: true })
   watchSkillCatalog(ctx)
-  watchHandoffRoute(ctx, { config })
+  watchHandoffRoute(ctx, {
+    config,
+    suggestionMemoryStore: createSuggestionMemoryStore(storagePathOf(SUGGESTION_MEMORY_FILE)),
+  })
   watchFleetChannel(ctx, coldReads)
   watchAttachmentChannel(ctx, coldReads)
   if (harnessVersion !== undefined && !meetsBaseline(harnessVersion)) {

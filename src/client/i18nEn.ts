@@ -152,7 +152,7 @@ export const DICT_EN = {
   'settings.promptPlaceholder': 'Leave empty to disable',
   'settings.group.agent': 'Model Signal',
   'settings.agentSignal': 'Model-side channel',
-  'settings.agentSignalHint': 'Off is human UI only. Tool only adds one read-only tool and no automatic messages. Event opt-in also appends one short tail hint when triggers fire, with a cooldown. Changes apply immediately; switching modes changes the cached prefix once, so a new session is recommended.',
+  'settings.agentSignalHint': 'Off is human UI only. Tool only adds read-only tools (context_gauge, context_handoff, context_memory) and no automatic messages. Event opt-in also appends one short tail hint when triggers fire, with a cooldown. Changes apply immediately; switching modes changes the cached prefix once, so a new session is recommended.',
   'settings.agentSignal.off': 'Off (human UI only)',
   'settings.agentSignal.toolOnly': 'Tool only (default)',
   'settings.agentSignal.eventOptIn': 'Event opt-in (tail hint)',

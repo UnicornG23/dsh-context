@@ -2,6 +2,8 @@ import type { GaugeHealth } from './gauge'
 
 export const HANDOFF_SUGGESTION_COOLDOWN_SEQS = 8
 
+export const HANDOFF_SUGGESTION_MEMORY_LIMIT = 64
+
 export type HandoffSuggestionLevel = 'none' | 'watch' | 'handoff'
 
 export type HandoffSuggestionActiveLevel = Exclude<HandoffSuggestionLevel, 'none'>

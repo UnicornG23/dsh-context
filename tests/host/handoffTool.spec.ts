@@ -1,28 +1,15 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { afterEach, describe, test } from 'vitest'
 import { HANDOFF_TOOL_NAME, makeHandoffTool } from '../../src/host/handoffTool'
 import { handoffHash, serializeHandoff, type HandoffDoc } from '../../src/shared/handoff'
+import { cleanupToolWorkspaces, toolWorkspace, type ToolLike } from './helpers/toolWorkspace'
 
-interface ToolLike {
-  name: string
-  description: string
-  parameters: Record<string, unknown>
-  output: { schema: Record<string, unknown>; render: (args: unknown, value: { text?: unknown }) => unknown }
-  execute: (args: unknown, exec: unknown) => Promise<{ ok: boolean; text: string }>
-}
+afterEach(cleanupToolWorkspaces)
 
-const roots: string[] = []
-
-afterEach(async () => {
-  for (const dir of roots.splice(0)) await rm(dir, { recursive: true, force: true })
-})
-
-async function workspace(): Promise<string> {
-  const dir = await mkdtemp(join('.tmp', 'dsh-context-handoff-tool-'))
-  roots.push(dir)
-  return resolve(dir)
+function workspace(): Promise<string> {
+  return toolWorkspace('dsh-context-handoff-tool-')
 }
 
 function docOf(over: Partial<HandoffDoc> = {}): HandoffDoc {
@@ -57,6 +44,8 @@ function sessionAt(cwd: string): { header: { cwd: string } } {
   return { header: { cwd } }
 }
 
+const CHANGE_NOTE = 'note: HANDOFF.md changed since this session first read it; start a new session to reload the changed handoff.'
+
 describe('context_handoff tool', () => {
   test('exposes read-only metadata and reports missing files until a handoff first appears', async () => {
     const dir = await workspace()
@@ -75,7 +64,10 @@ describe('context_handoff tool', () => {
     assert.equal(first.text.includes('note:'), false)
     await rm(join(dir, 'HANDOFF.md'))
     const removed = await tool.execute({}, { agent: { id: 's1' } })
-    assert.deepEqual(removed, { ok: true, text: `context handoff: missing | stale: true\npath: ${join(dir, 'HANDOFF.md')}` })
+    assert.deepEqual(removed, {
+      ok: true,
+      text: `context handoff: missing | stale: true\npath: ${join(dir, 'HANDOFF.md')}\n${CHANGE_NOTE}`,
+    })
   })
 
   test('returns a compact summary of a valid handoff', async () => {

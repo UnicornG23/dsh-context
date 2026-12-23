@@ -152,7 +152,7 @@ export const DICT_JA = {
   'settings.promptPlaceholder': '空欄の場合は無効',
   'settings.group.agent': 'モデル側シグナル',
   'settings.agentSignal': 'モデル側チャネル',
-  'settings.agentSignalHint': 'オフ：人間向け UI のみ。ツールのみ：読み取り専用ツールを 1 つ追加し、自動メッセージは送らない。イベント opt-in：条件成立時のみ末尾に短いヒントを 1 行追加（クールダウン付き）。変更は即時反映。モード切替でキャッシュ済みプレフィックスが 1 回変わるため、新しいセッションを推奨。',
+  'settings.agentSignalHint': 'オフ：人間向け UI のみ。ツールのみ：読み取り専用ツール（context_gauge、context_handoff、context_memory）を追加し、自動メッセージは送らない。イベント opt-in：条件成立時のみ末尾に短いヒントを 1 行追加（クールダウン付き）。変更は即時反映。モード切替でキャッシュ済みプレフィックスが 1 回変わるため、新しいセッションを推奨。',
   'settings.agentSignal.off': 'オフ（UI のみ）',
   'settings.agentSignal.toolOnly': 'ツールのみ（既定）',
   'settings.agentSignal.eventOptIn': 'イベント opt-in（末尾ヒント）',

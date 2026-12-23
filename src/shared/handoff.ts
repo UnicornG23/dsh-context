@@ -130,6 +130,7 @@ export interface HandoffStartInput {
   goal?: string
   state?: string
   nextAction?: string
+  memoryPath?: string
 }
 
 export interface HandoffStatusValue {
@@ -661,6 +662,7 @@ export function handoffStartMessage(input: HandoffStartInput): string {
     ...input.goal === undefined ? [] : [`Goal: ${clipLine(input.goal, 240)}`],
     ...input.state === undefined ? [] : [`State: ${clipLine(input.state, 240)}`],
     ...input.nextAction === undefined ? [] : [`Next action: ${clipLine(input.nextAction, 240)}`],
+    ...input.memoryPath === undefined ? [] : [`Long-term memory: ${clipLine(input.memoryPath, 240)}`],
     'Follow the "Next action (single)" section. If this message and the file disagree, trust the file and ask me before proceeding.',
   ]
   return lines.join('\n')

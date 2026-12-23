@@ -1,4 +1,5 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
@@ -30,6 +31,31 @@ export async function writeFileAtomic(fs: AtomicFs, path: string, data: string):
   await fs.mkdir(dirname(path))
   await fs.writeFile(temporary, data)
   await fs.rename(temporary, path)
+}
+
+export interface SyncAtomicFs {
+  mkdir(path: string): void
+  writeFile(path: string, data: string): void
+  rename(from: string, to: string): void
+}
+
+export const NODE_SYNC_ATOMIC_FS: SyncAtomicFs = {
+  mkdir: path => {
+    mkdirSync(path, { recursive: true })
+  },
+  writeFile: (path, data) => {
+    writeFileSync(path, data, 'utf8')
+  },
+  rename: (from, to) => {
+    renameSync(from, to)
+  },
+}
+
+export function writeFileAtomicSync(fs: SyncAtomicFs, path: string, data: string): void {
+  const temporary = `${path}.tmp`
+  fs.mkdir(dirname(path))
+  fs.writeFile(temporary, data)
+  fs.rename(temporary, path)
 }
 
 export interface FileIo {

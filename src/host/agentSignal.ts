@@ -4,6 +4,7 @@ import { computeGaugeHealth, gaugeHintText, occupancyOf, occupancyPercent, readA
 import { gaugeThresholdsOf, readGaugeSettings, type GaugeConfigKey } from '../shared/gaugeConfig'
 import type { ContextPressure, ContextTimeline } from '../shared/types'
 import { makeHandoffTool } from './handoffTool'
+import { makeMemoryTool } from './memoryTool'
 
 const GAUGE_TOOL_NAME = 'context_gauge'
 
@@ -225,6 +226,7 @@ export function applyAgentSignal(ctx: Context, config: GaugeConfig): void {
     if (tools === undefined || sessions === undefined || tokenMeter === undefined) return
     let disposeGauge: (() => void) | null = null
     let disposeHandoff: (() => void) | null = null
+    let disposeMemory: (() => void) | null = null
     const disposeTools = (): void => {
       if (disposeGauge !== null) {
         const current = disposeGauge
@@ -234,6 +236,11 @@ export function applyAgentSignal(ctx: Context, config: GaugeConfig): void {
       if (disposeHandoff !== null) {
         const current = disposeHandoff
         disposeHandoff = null
+        current()
+      }
+      if (disposeMemory !== null) {
+        const current = disposeMemory
+        disposeMemory = null
         current()
       }
     }
@@ -257,6 +264,14 @@ export function applyAgentSignal(ctx: Context, config: GaugeConfig): void {
         } catch (error) {
           disposeHandoff = null
           ;(ctx as unknown as { logger: { warn(message: string): void } }).logger.warn(`dsh-context: handoff tool registration failed: ${String(error)}`)
+        }
+      }
+      if (disposeMemory === null) {
+        try {
+          disposeMemory = tools.register(makeMemoryTool(sessions))
+        } catch (error) {
+          disposeMemory = null
+          ;(ctx as unknown as { logger: { warn(message: string): void } }).logger.warn(`dsh-context: memory tool registration failed: ${String(error)}`)
         }
       }
     }

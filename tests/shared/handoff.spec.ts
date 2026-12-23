@@ -419,6 +419,7 @@ describe('handoff metadata, completion, draft, and message helpers', () => {
       goal: 'Goal text',
       state: 'State text',
       nextAction: 'Next text',
+      memoryPath: 'F:\\repo\\MEMORY.md',
     })
     assert.match(full, /Please read the handoff file first: F:\\repo\\HANDOFF\.md/)
     assert.match(full, /handoff_id: ho-20261221-abc123/)
@@ -427,12 +428,14 @@ describe('handoff metadata, completion, draft, and message helpers', () => {
     assert.match(full, /Goal: Goal text/)
     assert.match(full, /State: State text/)
     assert.match(full, /Next action: Next text/)
+    assert.match(full, /Long-term memory: F:\\repo\\MEMORY\.md/)
     assert.match(full, /trust the file and ask me before proceeding/)
     const minimal = handoffStartMessage({ path: '/w/HANDOFF.md', handoffId: 'ho-1', hash: 'h' })
     assert.doesNotMatch(minimal, /Title:/)
     assert.doesNotMatch(minimal, /Goal:/)
     assert.doesNotMatch(minimal, /State:/)
     assert.doesNotMatch(minimal, /Next action:/)
+    assert.doesNotMatch(minimal, /Long-term memory:/)
     const long = handoffStartMessage({ path: '/w', handoffId: 'ho-1', hash: 'h', goal: 'g'.repeat(400) })
     assert.match(long, /Goal: g{239}…/)
   })

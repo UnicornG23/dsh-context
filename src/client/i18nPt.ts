@@ -152,7 +152,7 @@ export const DICT_PT = {
   'settings.promptPlaceholder': 'Deixe vazio para desativar',
   'settings.group.agent': 'Sinal do modelo',
   'settings.agentSignal': 'Canal do lado do modelo',
-  'settings.agentSignalHint': 'Desligado: apenas interface humana. Somente ferramenta: adiciona uma ferramenta somente leitura, sem mensagens automáticas. Evento opt-in: também acrescenta uma linha curta no final quando um gatilho dispara, com intervalo mínimo. Mudanças valem imediatamente; trocar de modo altera uma vez o prefixo em cache, então uma nova sessão é recomendada.',
+  'settings.agentSignalHint': 'Desligado: apenas interface humana. Somente ferramenta: adiciona ferramentas somente leitura (context_gauge, context_handoff, context_memory), sem mensagens automáticas. Evento opt-in: também acrescenta uma linha curta no final quando um gatilho dispara, com intervalo mínimo. Mudanças valem imediatamente; trocar de modo altera uma vez o prefixo em cache, então uma nova sessão é recomendada.',
   'settings.agentSignal.off': 'Desligado (apenas UI)',
   'settings.agentSignal.toolOnly': 'Somente ferramenta (padrão)',
   'settings.agentSignal.eventOptIn': 'Evento opt-in (dica no final)',

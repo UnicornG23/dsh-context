@@ -152,7 +152,7 @@ export const DICT_ES = {
   'settings.promptPlaceholder': 'Déjalo vacío para desactivarlo',
   'settings.group.agent': 'Señal del modelo',
   'settings.agentSignal': 'Canal del lado del modelo',
-  'settings.agentSignalHint': 'Desactivado: solo interfaz humana. Solo herramienta: añade una herramienta de solo lectura, sin mensajes automáticos. Evento opcional: añade además una línea breve al final cuando se cumple un disparador, con enfriamiento. Los cambios se aplican de inmediato; cambiar de modo modifica una vez el prefijo en caché, así que se recomienda una sesión nueva.',
+  'settings.agentSignalHint': 'Desactivado: solo interfaz humana. Solo herramienta: añade herramientas de solo lectura (context_gauge, context_handoff, context_memory), sin mensajes automáticos. Evento opcional: añade además una línea breve al final cuando se cumple un disparador, con enfriamiento. Los cambios se aplican de inmediato; cambiar de modo modifica una vez el prefijo en caché, así que se recomienda una sesión nueva.',
   'settings.agentSignal.off': 'Desactivado (solo UI)',
   'settings.agentSignal.toolOnly': 'Solo herramienta (predeterminado)',
   'settings.agentSignal.eventOptIn': 'Evento opcional (aviso al final)',

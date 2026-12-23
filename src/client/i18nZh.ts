@@ -150,7 +150,7 @@ export const DICT_ZH = {
   'settings.promptPlaceholder': '留空则不启用',
   'settings.group.agent': '模型侧信号',
   'settings.agentSignal': '模型侧通道',
-  'settings.agentSignalHint': '关闭：仅人类 UI；仅工具：只加一个只读工具，不自动发消息；事件触发：触发时额外在尾部追加一行短提示，带冷却。修改立即生效；切换模式会改变缓存前缀一次，建议在新会话中使用。',
+  'settings.agentSignalHint': '关闭：仅人类 UI；仅工具：加只读工具（context_gauge / context_handoff / context_memory），不自动发消息；事件触发：触发时额外在尾部追加一行短提示，带冷却。修改立即生效；切换模式会改变缓存前缀一次，建议在新会话中使用。',
   'settings.agentSignal.off': '关闭（仅人类 UI）',
   'settings.agentSignal.toolOnly': '仅工具（默认）',
   'settings.agentSignal.eventOptIn': '事件触发（尾部提示）',

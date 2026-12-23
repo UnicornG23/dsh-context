@@ -152,7 +152,7 @@ export const DICT_FR = {
   'settings.promptPlaceholder': 'Laisser vide pour désactiver',
   'settings.group.agent': 'Signal modèle',
   'settings.agentSignal': 'Canal côté modèle',
-  'settings.agentSignalHint': 'Désactivé : interface humaine uniquement. Outil seul : ajoute un outil en lecture seule, sans messages automatiques. Événement opt-in : ajoute aussi une ligne brève en fin de contexte lors d’un déclenchement, avec temporisation. Les modifications s’appliquent immédiatement ; changer de mode modifie une fois le préfixe en cache, donc une nouvelle session est recommandée.',
+  'settings.agentSignalHint': 'Désactivé : interface humaine uniquement. Outil seul : ajoute des outils en lecture seule (context_gauge, context_handoff, context_memory), sans messages automatiques. Événement opt-in : ajoute aussi une ligne brève en fin de contexte lors d’un déclenchement, avec temporisation. Les modifications s’appliquent immédiatement ; changer de mode modifie une fois le préfixe en cache, donc une nouvelle session est recommandée.',
   'settings.agentSignal.off': 'Désactivé (UI seule)',
   'settings.agentSignal.toolOnly': 'Outil seul (par défaut)',
   'settings.agentSignal.eventOptIn': 'Événement opt-in (indice en fin)',
